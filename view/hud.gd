@@ -42,6 +42,12 @@ func _draw() -> void:
 
 ## behind the fighters and the ball, so that nothing hides a high ball
 func score(ci: CanvasItem, m: Match) -> void:
+	if m.setup.practice:
+		var c: Color = Look.side_colors(0).light
+		Look.panel(ci, Rect2(960 - 330, 16, 660, 78), Color(Look.BG2, 0.86), Color(c, 0.65), 2.0)
+		Look.text(ci, Vector2(960, 49), "PRACTICE: " + Look.ARTS[m.art()], 28, Look.TEXT, 1)
+		Look.text(ci, Vector2(960, 81), "OVER THE NET: %d OF %d" % [m.points[0], m.rallies], 22, c, 1)
+		return
 	for i in 2:
 		var d := -1.0 if i == 0 else 1.0
 		var c: Color = Look.side_colors(i).light
@@ -79,12 +85,16 @@ func _tag(a: String, b: String) -> void:
 func _card(m: Match) -> void:
 	Look.panel(self, Rect2(960 - 760, 124, 1520, 200), Color(Look.BG2, 0.86), Color(Look.LINE, 0.7), 2.5, 26.0)
 	var head := Look.ARTS[m.art()]
-	if m.rounds_to_win() > 1:
+	if m.setup.practice:
+		head = "PRACTICE: " + head
+	elif m.rounds_to_win() > 1:
 		head = "ROUND %d: %s" % [m.round_no + 1, head]
 	Look.text(self, Vector2(960, 209), head, 66, Look.TEXT, 1)
 	Look.text(self, Vector2(960, 264), RULE[m.art()], 24, Look.ACCENT, 1)
 	var goal := "FIRST TO %d POINTS, TWO AHEAD" % m.round_points()
-	if m.rounds_to_win() > 1:
+	if m.setup.practice:
+		goal = "NO OPPONENT AND NO END. THE BALL COMES BACK AFTER EVERY TRY. ANOTHER ART: PAUSE MENU"
+	elif m.rounds_to_win() > 1:
 		goal += ", %d ROUNDS WIN" % m.rounds_to_win()
 	Look.text(self, Vector2(960, 298), goal, 22, Look.MUTED, 1)
 
@@ -93,7 +103,8 @@ func _message(m: Match) -> void:
 	var g := stage.g
 	var c: Color = Look.side_colors(g.winner).light
 	if m.state == Match.POINT:
-		Look.text(self, Vector2(960, 250), "POINT FOR " + stage.who(g.winner), 60, c, 1)
+		var good := g.winner == 0
+		Look.text(self, Vector2(960, 250), ("OVER THE NET" if good else "ONCE MORE") if g.solo else "POINT FOR " + stage.who(g.winner), 60, Look.OK if g.solo and good else (Look.TEXT if g.solo else c), 1)
 		var why := ""
 		if g.why == Sim.WHY_TOUCHES:
 			why = "FOUR TOUCHES"
@@ -110,6 +121,8 @@ func _message(m: Match) -> void:
 
 
 func _point_ball(m: Match) -> void:
+	if m.setup.practice:
+		return
 	for i in 2:
 		var s := ""
 		if m.match_point(i):
@@ -143,6 +156,8 @@ func _help(g: Sim) -> void:
 				Look.text(self, Vector2(x + w + 28, y), pair[1], 20, Look.MUTED, 0, false)
 				x += w + v + 52.0
 	else:
+		if stage.dev.touch != null and stage.dev.touch.enabled:
+			return
 		Look.text(self, Vector2(960, 1050), "P: PAUSE     K: TUNING     L: TIMES" if stage.dev.web else "ESC: PAUSE     F1: TUNING     F3: TIMES", 20, Color(Look.MUTED, 0.7), 1, false)
 
 

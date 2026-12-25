@@ -37,14 +37,15 @@ func _draw() -> void:
 	_ground(g)
 	if stage.land_ok and g.over == 0 and g.live != 0:
 		_landing(g)
-	for i in 2:                              # soft shadows
+	var people := 1 if g.solo else 2
+	for i in people:                         # soft shadows
 		var f := stage.feet[i]
 		_oval(Look.at(f.x, 0.0) + Vector2(0, 5), 62.0 / (1.0 + f.y * 0.5), Color(0, 0, 0, 0.45))
 	_oval(Look.at(stage.ball.x, 0.0) + Vector2(0, 5), 50.0 / (1.0 + stage.ball.y * 0.25), Color(0, 0, 0, 0.35))
-	for i in 2:
+	for i in people:
 		stage.figs[i].draw(pen)
 	if g.mode == Sim.ARCHER:
-		for i in 2:
+		for i in people:
 			_quiver(g, i)
 		_shots(g)
 		_aim(g)
@@ -140,13 +141,15 @@ func _ball(g: Sim) -> void:
 		var d := Vector2(g.stick[i].x, -g.stick[i].y)
 		Figure.arrow(pen, p + d * r * 0.25, d, Color(0.97, 0.98, 1.0), 0.78)
 	if g.live == 0 and g.over == 0:          # the ball waits for the serve
-		var k := 1.0 - float(g.t) / Sim.SERVE_CLOCK
+		var k := 1.0 if g.solo else 1.0 - float(g.t) / Sim.SERVE_CLOCK
 		var col: Color = Look.side_colors(g.server).light
 		if k < 0.35:
 			col = Look.DANGER if fmod(stage.clock, 0.3) < 0.15 else Look.TEXT
 		pen.draw_arc(p, r + 16, -PI / 2, -PI / 2 + TAU * k, 48, col, 5.0, true)
 		pen.flush(self)
 		Look.text(self, p + Vector2(0, -r - 34), "SERVE", 28, col, 1)
+		if stage.replay == null and not stage.is_bot(g.server) and not stage.served[g.server][g.mode]:
+			Look.text(self, p + Vector2(0, -r - 74), stage.dev.serve_tip(g.server, g.mode), 28, Look.TEXT, 1)
 
 
 func _above() -> void:

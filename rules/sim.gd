@@ -138,6 +138,7 @@ static var dir_s := PackedFloat64Array()
 var mode := CLASSIC
 var server := 0
 var tune: Tune
+var solo := false                    ## practice: nobody on the right side, no clock for the serve
 var f: Array[Fighter] = []
 var p: Array[Player] = []
 var shots: Array[Shot] = []
@@ -556,12 +557,12 @@ func step(a: Order, b: Order) -> void:
 			_swing(1, b)
 		if over == 0:
 			_body_hit(0)
-		if over == 0:
+		if over == 0 and not solo:
 			_body_hit(1)
 	if over != 0:
 		return
 	if live == 0:
-		if t > SERVE_CLOCK:
+		if t > SERVE_CLOCK and not solo:
 			_lose(server, WHY_CLOCK)
 		return
 	var down := _ball_step(ARCHER_WALL if mode == ARCHER else 1.0)

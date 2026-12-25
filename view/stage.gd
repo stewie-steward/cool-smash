@@ -31,6 +31,10 @@ var turbo := 1.0                         ## tests run faster
 var robot: Callable                      ## tests: called before every step
 var art_time: Array[float] = [0.0, 0.0, 0.0]
 var debug := false
+var served: Array = [[false, false, false], [false, false, false]]     ## per side and art: a serve has worked
+## why player 1 lost points in this match, for the hint on the end screen
+var lost := {}
+var _mine := false                       ## player 1 has touched the ball since it came over
 ## between two steps
 var ball0 := Vector2.ZERO
 var ball1 := Vector2.ZERO
@@ -81,6 +85,15 @@ func start(setup: Match.Setup, p_humans: int, p_skill: String, server: int) -> v
 	last = null
 	_done_wait = 1.8
 	ready_wait = 1.8
+	lost = {"untouched": 0, "short": 0, "late": 0, "touches": 0, "missed": 0}
+	_new_rally()
+
+
+## practice: the next of the three arts
+func next_art() -> void:
+	m.next_art()
+	last = null
+	ready_wait = 1.8
 	_new_rally()
 
 
@@ -105,6 +118,7 @@ func _new_rally() -> void:
 		bots[i].f = g.f[i]
 		bots[i].reset()
 	dev.reset()
+	_mine = false
 	_place()
 
 
@@ -249,7 +263,7 @@ func _one_step() -> void:
 		if robot.is_valid():
 			robot.call()
 		for i in 2:
-			orders[i] = bots[i].play(g) if is_bot(i) else dev.order(i, g)
+			orders[i] = dev.order(i, g) if not is_bot(i) else (Sim.Order.new() if g.solo else bots[i].play(g))
 		m.step(orders[0], orders[1])
 		_after_step()
 		if g.over != 0:
@@ -301,6 +315,8 @@ func _after_step() -> void:
 	for i in 2:
 		feet1[i] = Vector2(g.p[i].x, g.p[i].y)
 	var n := g.note
+	if replay == null:
+		_count(n)
 	if n != 0:
 		_events(n)
 	if g.over != 0:
@@ -309,8 +325,44 @@ func _after_step() -> void:
 		for i in 2:
 			_fall[i] = minf(0.0, g.p[i].vy)
 		_mood()
+		if replay == null and g.solo and g.winner == 0:
+			snd.play("pick")
 		if replay == null and m.state != Match.POINT:
 			snd.play("drum", 1.0, 0.8 if m.state == Match.DONE else 1.0)
+
+
+func _count(n: int) -> void:
+	if n & Sim.N_HIT:
+		if g.hits == 1 and g.last_who == g.server:
+			served[g.server][g.mode] = true
+		_mine = _mine or g.last_who == 0
+	if n & Sim.N_CROSS:
+		_mine = false
+	var q := g.p[0]
+	if n & Sim.N_MISS and q.sw == 0 and q.rec_miss == 1 and q.rec == Sim.SW_AFTER_MISS + g.f[0].miss:
+		lost.missed += 1
+	if g.over != 0 and g.winner == 1:
+		var k := "short" if _mine else "untouched"
+		if g.why == Sim.WHY_CLOCK:
+			k = "late"
+		elif g.why == Sim.WHY_TOUCHES:
+			k = "touches"
+		lost[k] += 1
+
+
+## the most frequent reason, as one line for player 1
+func advice() -> String:
+	var top := "untouched"
+	for k: String in lost:
+		if lost[k] > lost[top]:
+			top = k
+	return {
+		"untouched": "%d BALLS FELL ON YOUR SIDE UNTOUCHED. RUN TO THE MARK ON THE FLOOR FIRST.",
+		"short": "%d TIMES THE BALL STAYED ON YOUR SIDE. GET BEHIND IT, SO THAT IT FLIES TO THE NET.",
+		"late": "%d SERVES CAME TOO LATE. TRY THE SERVE WITHOUT AN OPPONENT: PLAYERS, PRACTICE.",
+		"touches": "%d TIMES YOU TOUCHED THE BALL FOUR TIMES. THE THIRD TOUCH HAS TO SEND IT OVER.",
+		"missed": "%d CUTS MISSED. LET THE BALL COME CLOSER, THEN CUT ONCE.",
+	}[top] % lost[top]
 
 
 func _stop_for(sec: float) -> void:

@@ -3,6 +3,7 @@ extends RefCounted
 const Sim := preload("res://rules/sim.gd")
 const PAUSE_POINT := 190                 ## steps after a point, about 1.6 s
 const PAUSE_ROUND := 540
+const PAUSE_TRY := 100                   ## practice: steps until the ball is back
 enum { RALLY, POINT, ROUND, DONE }
 
 ## what kind of match
@@ -12,6 +13,7 @@ class Setup:
 	var pure := false                    ## no heat, no jump hit, one round to 15
 	var fighters: Array[String] = ["renji", "iwao"]
 	var equal := false
+	var practice := false                ## no opponent, no end: points[0] counts the tries that came down on the other side
 	var tune := Sim.Tune.new()
 
 
@@ -25,6 +27,7 @@ class Record:
 	var aim: Array[PackedFloat64Array] = [PackedFloat64Array(), PackedFloat64Array()]     ## three numbers per change: step, ax, ay
 	var end_hash := 0
 	var steps := 0
+	var solo := false
 
 	func add(slot: int, o: Sim.Order) -> void:
 		keys[slot].append((o.mx + 1) | (4 if o.up else 0) | (8 if o.down else 0) | (16 if o.act else 0))
@@ -34,7 +37,9 @@ class Record:
 			a.append_array(PackedFloat64Array([keys[slot].size() - 1, o.ax, o.ay]))
 
 	func start() -> Sim:
-		return Sim.new(mode, server, Sim.fighter(fighters[0]), Sim.fighter(fighters[1]), tune)
+		var s := Sim.new(mode, server, Sim.fighter(fighters[0]), Sim.fighter(fighters[1]), tune)
+		s.solo = solo
+		return s
 
 
 ## plays a record: next() gives both orders of the next step
@@ -128,6 +133,7 @@ func _rally() -> void:
 	rec.server = server
 	rec.fighters.assign(["even", "even"] if setup.equal else setup.fighters)
 	rec.tune = setup.tune.copy()
+	rec.solo = setup.practice
 	g = rec.start()
 	state = RALLY
 
@@ -145,6 +151,11 @@ func step(a: Sim.Order, b: Sim.Order) -> void:
 			longest = maxi(longest, g.t)
 			for w in g.log_who:
 				hits[w] += 1
+			if setup.practice:
+				points[0] += 1 if g.winner == 0 else 0
+				state = POINT
+				wait = PAUSE_TRY
+				return
 			points[g.winner] += 1
 			server = g.winner
 			state = POINT
@@ -165,6 +176,14 @@ func step(a: Sim.Order, b: Sim.Order) -> void:
 			points = [0, 0]
 			round_no += 1
 		_rally()
+
+
+## practice: on to the next art, and the count starts again
+func next_art() -> void:
+	round_no += 1
+	points = [0, 0]
+	rallies = 0
+	_rally()
 
 
 func winner() -> int:

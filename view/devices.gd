@@ -18,6 +18,8 @@ var aim: Array[Vector2] = [Vector2(0.6, 0.8), Vector2(-0.6, 0.8)]
 var _drawing: Array[bool] = [false, false]
 var snapped: Array[bool] = [false, false]      ## the aim help holds the meeting point
 var meet: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
+var touch                                ## the on-screen controls (view/touch.gd), null in tests
+var _line := ""
 var test_pad := -1                       ## a pad that only exists in the tests
 
 
@@ -70,14 +72,30 @@ func order(slot: int, g: Sim) -> Sim.Order:
 		up = up or Input.is_joy_button_pressed(pad, JOY_BUTTON_A)
 		down = down or l.y < -0.5 or Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN)
 		act = act or Input.is_joy_button_pressed(pad, JOY_BUTTON_X) or Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > 0.4
-	var by_mouse := humans == 1 and slot == 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var tc: bool = touch != null and touch.live() and slot == 0
+	var tup := false
+	var touch_aim := false
+	if tc:                                   # the screen: same orders as a gamepad, jump has its own button
+		var l: Vector2 = touch.axis
+		left = left or l.x < -0.35
+		right = right or l.x > 0.35
+		down = down or l.y < -0.6
+		tup = touch.jump
+		act = act or touch.act
+		if g.mode == Sim.ARCHER and touch.act_vec.length() > 0.4:
+			stick = touch.act_vec
+			touch_aim = true
+	# a finger also moves the mouse in the engine: it must not cut or aim
+	var by_mouse: bool = humans == 1 and slot == 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (touch != null and touch.enabled)
+	if tc:
+		mouse_aims = false
 	act = act or by_mouse
 	o.mx = int(right) - int(left)
 	o.down = down
 	var q := g.p[slot]
 	if g.mode == Sim.ARCHER:
 		o.act = act
-		_aim(slot, g, o, keys, stick, by_mouse)
+		_aim(slot, g, o, keys, stick, by_mouse, touch_aim)
 		if q.draw > 0 and up:                # up means "aim up" while drawing, not "jump" right after the shot
 			_block_up[slot] = true
 	elif g.mode == Sim.KATANA:
@@ -91,12 +109,17 @@ func order(slot: int, g: Sim) -> Sim.Order:
 				_pend[slot] -= 1
 	if not up:
 		_block_up[slot] = false
-	o.up = up and not _block_up[slot]
+	o.up = (up and not _block_up[slot]) or tup
 	_was[slot] = act
+	if tc and touch.forced:                  # lets the browser test see what a finger did
+		var line := "TOUCH order mx=%d up=%s down=%s act=%s ay=%s" % [o.mx, o.up, o.down, o.act, o.ay > 0.0]
+		if line != _line:
+			_line = line
+			print(line)
 	return o
 
 
-func _aim(slot: int, g: Sim, o: Sim.Order, keys: Vector2, stick: Vector2, by_mouse: bool) -> void:
+func _aim(slot: int, g: Sim, o: Sim.Order, keys: Vector2, stick: Vector2, by_mouse: bool, touch_aim := false) -> void:
 	var q := g.p[slot]
 	if not o.act and q.draw == 0:
 		_drawing[slot] = false
@@ -113,6 +136,8 @@ func _aim(slot: int, g: Sim, o: Sim.Order, keys: Vector2, stick: Vector2, by_mou
 	elif stick != Vector2.ZERO:
 		mouse_aims = false
 		aim[slot] = stick.normalized()
+		if touch_aim:
+			limit = 22.6                     # a thumb is not a stick: as wide as with keys
 	else:
 		limit = 22.6
 		if keys != Vector2.ZERO:
@@ -135,8 +160,35 @@ func _aim(slot: int, g: Sim, o: Sim.Order, keys: Vector2, stick: Vector2, by_mou
 		o.ay = ay / l
 
 
+## how to reach the waiting ball, shown until the first serve in this art has worked
+func serve_tip(slot: int, art: int) -> String:
+	if touch != null and touch.enabled and slot == 0:
+		if art == Sim.ARCHER:
+			return "STEP BACK, HOLD THE BOW, LET GO WHEN FULL"
+		return "STEP BACK, JUMP, THEN CUT" if art == Sim.KATANA else "STEP BACK, THEN JUMP INTO THE BALL"
+	var pad := pad_of(slot) >= 0
+	var jump := "A" if pad else ("W" if slot == 0 else "UP")
+	var act := "X" if pad else ("SPACE" if slot == 0 else "ENTER")
+	if art == Sim.ARCHER:
+		return "HOLD %s, THEN LET GO" % act
+	return "JUMP WITH %s, THEN CUT WITH %s" % [jump, act] if art == Sim.KATANA else "JUMP INTO THE BALL WITH %s" % jump
+
+
 ## what to show on the screen: pairs of key and meaning
 func names(slot: int, art: int) -> Array:
+	if touch != null and touch.enabled and slot == 0:
+		var t := [["LEFT THUMB", "run"], ["JUMP", "jump, hold = higher"]]
+		if art == Sim.KATANA:
+			t.append(["CUT", "rising cut"])
+			t.append(["CUT + STICK TO THE NET", "level cut"])
+			t.append(["CUT + STICK DOWN", "falling cut"])
+		elif art == Sim.ARCHER:
+			t.append(["HOLD BOW", "draw the bow"])
+			t.append(["DRAG IT", "aim"])
+			t.append(["LET GO", "shoot"])
+		else:
+			t.append(["YOUR BODY", "hits the ball: the spot you touch sets its direction"])
+		return t
 	var pad := pad_of(slot) >= 0
 	var move := "A  D" if slot == 0 else "LEFT  RIGHT"
 	var jump := "W" if slot == 0 else "UP"
@@ -149,14 +201,18 @@ func names(slot: int, art: int) -> Array:
 		low = "DOWN"
 		net = "TO THE NET"
 		act = "X"
+	var both := humans == 1 and not pad      # alone, the arrow keys work too
+	if both:
+		move += "  /  LEFT  RIGHT"
+		jump += "  /  UP"
 	var out := [[move, "run"], [jump, "jump, hold = higher"]]
 	if art == Sim.KATANA:
-		out.append([act, "rising cut"])
+		out.append([act + ("  /  ENTER" if both else ""), "rising cut"])
 		out.append([act + " + " + net, "level cut"])
 		out.append([act + " + " + low, "falling cut"])
 	elif art == Sim.ARCHER:
-		if humans == 1 and not pad:
-			act = "MOUSE / " + act
+		if both:
+			act = "MOUSE / SPACE / ENTER"
 		out.append(["HOLD " + act, "draw the bow"])
 		out.append(["MOUSE / KEYS" if humans == 1 and not pad else ("RIGHT STICK" if pad else "DIRECTION KEYS"), "aim"])
 		out.append(["LET GO", "shoot"])

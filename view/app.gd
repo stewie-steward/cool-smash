@@ -10,14 +10,19 @@ const Hud := preload("res://view/hud.gd")
 const Settings := preload("res://view/settings.gd")
 const Sounds := preload("res://view/sounds.gd")
 const Code := preload("res://view/code.gd")
+const Touch := preload("res://view/touch.gd")
 const SKILLS: Array[String] = ["easy", "normal", "hard"]
+const LEVELS: Array[String] = ["STUDENT", "WARRIOR", "MASTER"]
+const GAMES: Array[String] = ["THREE ARTS", "CLASSIC", "KATANA", "ARCHER"]
 const FIGHTERS: Array[String] = ["renji", "iwao"]
+const PRACTICE := 3                      ## fourth choice under PLAYERS
 
 var cfg := Settings.new()
 var snd := Sounds.new()
 var stage := Stage.new()
 var court := Court.new()
 var hud := Hud.new()
+var touch := Touch.new()
 var sheet := Control.new()               ## everything that belongs to the open page
 var page := ""
 var items: Array[Item] = []
@@ -29,6 +34,7 @@ var _web := OS.has_feature("web")
 var _picture: Texture2D = preload("res://assets/menu.webp")
 var _note := ""
 var _note_line := 0
+var _advice := ""                        ## one line on the end screen after a defeat
 
 
 func _ready() -> void:
@@ -44,6 +50,10 @@ func _ready() -> void:
 	add_child(stage)
 	add_child(court)
 	add_child(hud)
+	touch.app = self
+	touch.stage = stage
+	stage.dev.touch = touch
+	add_child(touch)
 	sheet.size = Vector2(1920, 1080)
 	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sheet.draw.connect(_draw_sheet)
@@ -138,8 +148,7 @@ func show_main(focus := 0) -> void:
 	stage.stop()
 	_open("main", 140, 420, Callable())
 	_add(Item.BUTTON, "PLAY", show_play, "Two at one computer, or one against the computer")
-	_add(Item.BUTTON, "SETTINGS", show_settings.bind(show_main.bind(1)), "Volume, full screen, calm mode")
-	_add(Item.BUTTON, "TUNING", show_tuning, "Speed, jump hit, heat and aim help")
+	_add(Item.BUTTON, "SETTINGS", show_settings.bind(show_main.bind(1)), "Volume, game speed, aim help, full screen, calm mode")
 	if not _web:
 		_add(Item.BUTTON, "WATCH A REPLAY CODE", _watch_code, "Copy a code that starts with %s, then press this" % Look.CODE)
 		_add(Item.BUTTON, "QUIT", get_tree().quit, "", Look.DANGER)
@@ -151,23 +160,31 @@ func _store(key: String, line: int) -> Callable:
 		cfg.v[key] = items[line].index if typeof(Settings.DEFAULT[key]) == TYPE_INT else items[line].index == 1
 		cfg.save()
 		if key == "players":
-			items[2].dead = cfg.v.players == 1
-			items[2].queue_redraw()
+			_dead_lines()
 			_link()
+
+
+## the computer level counts only against the computer, the right fighter not in practice
+func _dead_lines() -> void:
+	items[2].dead = cfg.v.players == 1 or cfg.v.players == PRACTICE
+	items[4].dead = cfg.v.players == PRACTICE
+	items[2].queue_redraw()
+	items[4].queue_redraw()
 
 
 func show_play() -> void:
 	_open("play", 140, 262, show_main)
-	_choice("GAME", ["THREE ARTS", "CLASSIC", "KATANA", "ARCHER"], cfg.v.mode, _store("mode", 0), [
+	_choice("GAME", GAMES, cfg.v.mode, _store("mode", 0), [
 		"One round with the body, one with the blade, one with the bow. Two rounds win.",
 		"Only your body: the spot that meets the ball sets its direction.",
 		"Three cuts with three directions. The outer third of the blade hits hardest.",
 		"Three arrows until the ball changes sides. They stick in it and make it heavier."])
-	_choice("PLAYERS", ["ONE", "TWO", "WATCH"], cfg.v.players, _store("players", 1), [
+	_choice("PLAYERS", ["ONE", "TWO", "WATCH", "PRACTICE"], cfg.v.players, _store("players", 1), [
 		"You against the computer. Keyboard, mouse or gamepad.",
 		"Left: A D W S and Space. Right: arrows and Enter. Or gamepads.",
-		"The computer plays against itself."])
-	_choice("COMPUTER", ["STUDENT", "WARRIOR", "MASTER"], cfg.v.skill, _store("skill", 2), [
+		"The computer plays against itself.",
+		"No opponent, no points, no end: the ball comes back after every try."])
+	_choice("COMPUTER", LEVELS, cfg.v.skill, _store("skill", 2), [
 		"Slow to react and seldom attacks.", "Reacts like a practised player.", "Fast, exact, and attacks whenever it can."])
 	var about := ["Renji: longer blade, longer pause after a miss.", "Iwao: cuts and recovers sooner, faster arrows, runs a little slower."]
 	_choice("LEFT", ["RENJI", "IWAO"], cfg.v.left, _store("left", 3), about)
@@ -176,7 +193,7 @@ func show_play() -> void:
 	_choice("PURE RULES", ["OFF", "ON"], int(cfg.v.pure), _store("pure", 6), "On: no heat, no jump hit bonus. A single art is one round to 15.")
 	_add(Item.BUTTON, "START", start_match, "", Look.OK)
 	_add(Item.BUTTON, "BACK", show_main)
-	items[2].dead = cfg.v.players == 1
+	_dead_lines()
 	_ready_page(7)
 
 
@@ -185,6 +202,11 @@ func start_match() -> void:
 	p.duel = cfg.v.mode == 0
 	if not p.duel:
 		p.arts = [cfg.v.mode - 1]
+	p.practice = cfg.v.players == PRACTICE
+	if p.practice:                           # all three arts in turn, the chosen one first
+		var a: int = maxi(0, cfg.v.mode - 1)
+		p.duel = true
+		p.arts = [a, (a + 1) % 3, (a + 2) % 3]
 	p.pure = cfg.v.pure
 	p.equal = cfg.v.equal
 	p.fighters = [FIGHTERS[cfg.v.left], FIGHTERS[cfg.v.right]]
@@ -193,8 +215,9 @@ func start_match() -> void:
 	cfg.save()
 	_close()
 	snd.play("drum")
-	stage.start(p, [1, 2, 0][cfg.v.players], SKILLS[cfg.v.skill], _first)
-	_first = 1 - _first
+	stage.start(p, [1, 2, 0, 1][cfg.v.players], SKILLS[cfg.v.skill], 0 if p.practice else _first)
+	if not p.practice:
+		_first = 1 - _first
 
 
 func pause() -> void:
@@ -203,12 +226,14 @@ func pause() -> void:
 	stage.paused = true
 	_open("pause", 640, 300, resume)
 	_add(Item.BUTTON, "CONTINUE", resume, "", Look.OK)
-	_add(Item.BUTTON, "WATCH THE LAST POINT", replay)
-	items[1].dead = not stage.can_replay()
-	_add(Item.BUTTON, "COPY THE LAST POINT AS CODE", _copy_code.bind(2), "One line of text with the whole point, to send it to somebody")
-	items[2].dead = not stage.can_replay()
+	if stage.m.setup.practice:
+		_add(Item.BUTTON, "NEXT ART: " + Look.ARTS[stage.m.setup.arts[(stage.m.round_no + 1) % 3]], func() -> void:
+			resume()
+			stage.next_art())
+	_add(Item.BUTTON, "WATCH THE LAST TRY" if stage.m.setup.practice else "WATCH THE LAST POINT", replay).dead = not stage.can_replay()
+	if not stage.m.setup.practice:
+		_add(Item.BUTTON, "COPY THE LAST POINT AS CODE", _copy_code.bind(2), "One line of text with the whole point, to send it to somebody").dead = not stage.can_replay()
 	_add(Item.BUTTON, "START AGAIN", start_match)
-	_add(Item.BUTTON, "TUNING", show_tuning)
 	_add(Item.BUTTON, "TIMES AND TRUE SIZES", toggle_times, "Frames per second, step time, and the circles the rules use")
 	_add(Item.BUTTON, "SETTINGS", show_settings.bind(_pause_again))
 	_add(Item.BUTTON, "LEAVE THE MATCH", show_main, "", Look.DANGER)
@@ -247,7 +272,7 @@ func _say(what: String, line: int) -> void:
 func _watch_code() -> void:
 	var r := Code.read(DisplayServer.clipboard_get())
 	if r == null:
-		_say("NO CODE FOUND", 3)
+		_say("NO CODE FOUND", 2)
 		return
 	watch(r)
 
@@ -271,7 +296,7 @@ func toggle_times() -> void:
 
 
 func show_settings(back: Callable) -> void:
-	_open("settings", 640 if stage.on else 140, 380 if stage.on else 420, back)
+	_open("settings", 640 if stage.on else 140, 300 if stage.on else 420, back)
 	var v := _add(Item.SLIDER, "VOLUME", func() -> void:
 		cfg.v.volume = items[0].value
 		snd.volume = cfg.v.volume
@@ -279,17 +304,28 @@ func show_settings(back: Callable) -> void:
 	v.percent = true
 	v.step = 0.05
 	v.value = cfg.v.volume
+	for a: Array in [["speed", "GAME SPEED", "100% is normal. Lower is easier: ball and fighters slow down together."], ["aim_help", "AIM HELP", "Archer: how much the game corrects your aim. 0% is none, 100% is normal."]]:
+		var n := items.size()
+		var s: Array = Settings.SLIDERS.filter(func(x: Array) -> bool: return x[0] == a[0])[0]
+		var i := _add(Item.SLIDER, a[1], func() -> void:
+			cfg.v[a[0]] = items[n].value
+			_tuned(), a[2])
+		i.percent = true
+		i.lo = s[2]
+		i.hi = s[3]
+		i.step = s[4]
+		i.value = cfg.v[a[0]]
 	_choice("FULL SCREEN", ["OFF", "ON"], int(DisplayServer.window_get_mode() >= DisplayServer.WINDOW_MODE_FULLSCREEN), func() -> void:
-		cfg.v.full = items[1].index == 1
+		cfg.v.full = items[3].index == 1
 		_full(cfg.v.full)
 		cfg.save())
-	_choice("CALM MODE", ["OFF", "ON"], int(cfg.v.calm), _store("calm", 2), "On: the picture does not shake, fewer sparks, shorter stops.")
+	_choice("CALM MODE", ["OFF", "ON"], int(cfg.v.calm), _store("calm", 4), "On: the picture does not shake, fewer sparks, shorter stops.")
 	_add(Item.BUTTON, "BACK", back)
 	_ready_page(0)
 
 
 func show_tuning() -> void:
-	var back := show_main.bind(2)
+	var back := show_main
 	if page == "pause":
 		back = _pause_again
 	elif stage.on:
@@ -333,18 +369,37 @@ func _tuned() -> void:
 
 
 func show_end() -> void:
-	_open("end", 640, 650, show_main)
+	var m := stage.m
+	var game: int = 0 if m.setup.duel else m.setup.arts[0] + 1
+	var level := SKILLS.find(stage.skill)
+	_advice = ""
+	_open("end", 640, 590, show_main)
 	_add(Item.BUTTON, "REMATCH", start_match, "", Look.OK)
+	if stage.humans == 1:
+		if m.winner() == 0:
+			cfg.v.wins |= Settings.win_bit(game, level)
+			cfg.save()
+			if level < 2:
+				_add(Item.BUTTON, "NEXT OPPONENT: " + LEVELS[level + 1], _at_level.bind(level + 1), "", Look.GOLD)
+		else:
+			_advice = stage.advice()
+			if level > 0 and m.history.any(func(h: Array) -> bool: return h[1] <= 3 and h[2] > h[1]):
+				_add(Item.BUTTON, "EASIER OPPONENT: " + LEVELS[level - 1], _at_level.bind(level - 1), "", Look.GOLD)
 	_add(Item.BUTTON, "WATCH THE LAST POINT", func() -> void:
 		stage.replay_done = show_end
 		replay())
-	_add(Item.BUTTON, "COPY THE LAST POINT AS CODE", _copy_code.bind(2))
+	_add(Item.BUTTON, "COPY THE LAST POINT AS CODE", _copy_code.bind(items.size()))
 	_add(Item.BUTTON, "OTHER GAME", func() -> void:
 		stage.stop()
 		show_play())
 	_add(Item.BUTTON, "MAIN MENU", show_main)
 	_lock = 0.8
 	_ready_page(0)
+
+
+func _at_level(level: int) -> void:
+	cfg.v.skill = level
+	start_match()
 
 
 # ---------------------------------------------------------------- keys
@@ -415,6 +470,7 @@ func _draw_sheet() -> void:
 			Look.text(sheet, Vector2(136, 356), Look.TITLE.to_upper().get_slice(" ", 1), 96, Look.ACCENT)
 		"play":
 			Look.text(sheet, Vector2(136, 180), "PLAY", 80, Look.TEXT)
+			_draw_wins()
 		"settings":
 			Look.text(sheet, items[0].position + Vector2(-4, -60), "SETTINGS", 72, Look.TEXT)
 		"pause":
@@ -432,25 +488,46 @@ func _draw_sheet() -> void:
 			Look.text(sheet, Vector2(960 if stage.on else 140, 1040), i.tip(), 26, Look.ACCENT, 1 if stage.on else 0)
 
 
+## which computer levels have been beaten in which game
+func _draw_wins() -> void:
+	var r := Rect2(1150, 262, 640, 310)
+	Look.panel(sheet, r, Color(Look.BG2, 0.86), Color(Look.LINE, 0.6), 2.0, 22.0)
+	Look.text(sheet, r.position + Vector2(28, 46), "BEATEN SO FAR", 26, Look.TEXT)
+	for s in 3:
+		Look.text(sheet, r.position + Vector2(300 + s * 130, 92), LEVELS[s], 20, Look.MUTED, 1)
+	for g in 4:
+		var y := 136.0 + g * 44.0
+		Look.text(sheet, r.position + Vector2(28, y), GAMES[g], 24, Look.TEXT)
+		for s in 3:
+			var p := r.position + Vector2(300 + s * 130, y - 9)
+			if cfg.has_won(g, s):
+				sheet.draw_circle(p, 15.0, Color(Look.OK, 0.25), true, -1.0, true)
+				sheet.draw_polyline(PackedVector2Array([p + Vector2(-8, 0), p + Vector2(-2, 7), p + Vector2(9, -7)]), Look.OK, 4.0, true)
+			else:
+				sheet.draw_circle(p, 4.0, Color(Look.MUTED, 0.6), true, -1.0, true)
+
+
 func _draw_end() -> void:
 	var m := stage.m
 	var w := m.winner()
 	var c: Color = Look.side_colors(w).light
-	Look.panel(sheet, Rect2(410, 130, 1100, 490), Color(Look.BG2, 0.88), Color(c, 0.8), 3.0, 30.0)
-	Look.text(sheet, Vector2(960, 236), stage.who(w) + " WINS", 92, c, 1)
+	Look.panel(sheet, Rect2(410, 60, 1100, 500), Color(Look.BG2, 0.88), Color(c, 0.8), 3.0, 30.0)
+	Look.text(sheet, Vector2(960, 160), stage.who(w) + " WINS", 92, c, 1)
 	var sub := "COMPUTER AGAINST COMPUTER"
 	if stage.humans == 2:
 		sub = "%s SIDE, PLAYER %d" % ["LEFT" if w == 0 else "RIGHT", w + 1]
 	elif stage.humans == 1:
 		sub = "YOU BEAT THE COMPUTER" if w == 0 else "THE COMPUTER WAS BETTER THIS TIME"
-	Look.text(sheet, Vector2(960, 284), sub, 26, Look.MUTED, 1)
-	var y := 350.0
+	Look.text(sheet, Vector2(960, 206), sub, 26, Look.MUTED, 1)
+	var y := 268.0
 	for h: Array in m.history:
 		Look.text(sheet, Vector2(760, y), Look.ARTS[h[0]], 32, Look.TEXT, 0)
 		for i in 2:
 			var won: bool = h[1 + i] > h[2 - i]
 			Look.text(sheet, Vector2(1060 + i * 90, y), str(h[1 + i]), 38, Look.side_colors(i).light if won else Look.MUTED, 1)
 		Look.text(sheet, Vector2(1105, y - 2), ":", 34, Look.MUTED, 1)
-		y += 48.0
-	Look.text(sheet, Vector2(960, 545), "%d RALLIES, THE LONGEST %d SECONDS" % [m.rallies, roundi(m.longest / 120.0)], 26, Look.TEXT, 1)
-	Look.text(sheet, Vector2(960, 585), "TOUCHES %d : %d" % [m.hits[0], m.hits[1]], 24, Look.MUTED, 1)
+		y += 46.0
+	Look.text(sheet, Vector2(960, 432), "%d RALLIES, THE LONGEST %d SECONDS" % [m.rallies, roundi(m.longest / 120.0)], 26, Look.TEXT, 1)
+	Look.text(sheet, Vector2(960, 470), "TOUCHES %d : %d" % [m.hits[0], m.hits[1]], 24, Look.MUTED, 1)
+	if _advice != "":
+		Look.text(sheet, Vector2(960, 526), _advice, 23, Look.GOLD, 1)

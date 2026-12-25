@@ -69,8 +69,10 @@ func _gui_input(e: InputEvent) -> void:
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed and kind == SLIDER:
-			_drag = true
-			_slide(e.position.x)
+			var b := _bar()                  # the name and the number do not react, only the bar
+			if e.position.x > b.position.x - 18 and e.position.x < b.end.x + 18:
+				_drag = true
+				_slide(e.position.x)
 		elif e.pressed and kind == CHOICE:
 			_go(-1 if e.position.x > size.x * 0.45 and e.position.x < size.x * 0.62 else 1)
 		elif e.pressed and kind == BUTTON:
