@@ -1,0 +1,165 @@
+extends RefCounted
+## Turns keys, mouse and gamepads into orders for the rules, 120 times a second.
+const Sim := preload("res://rules/sim.gd")
+const Bot := preload("res://rules/bot.gd")
+const Look := preload("res://view/look.gd")
+const EARLY := 10                        ## a cut pressed up to 10 steps too early still counts
+
+var humans := 1
+var help := 1.0                          ## aim help: 1 = 22 degrees with keys, 8 with stick and mouse
+var right_ctrl := false
+var web := OS.has_feature("web")
+var mouse := Vector2.ZERO                ## in metres
+var mouse_aims := false
+var _was: Array[bool] = [false, false]
+var _pend: Array[int] = [0, 0]
+var _block_up: Array[bool] = [false, false]
+var aim: Array[Vector2] = [Vector2(0.6, 0.8), Vector2(-0.6, 0.8)]
+var _drawing: Array[bool] = [false, false]
+var snapped: Array[bool] = [false, false]      ## the aim help holds the meeting point
+var meet: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
+var test_pad := -1                       ## a pad that only exists in the tests
+
+
+func reset() -> void:
+	_pend = [0, 0]
+	_drawing = [false, false]
+
+
+func note_event(e: InputEvent) -> void:
+	if e is InputEventKey and e.keycode == KEY_CTRL and e.location == KEY_LOCATION_RIGHT:
+		right_ctrl = e.pressed
+
+
+## which gamepad belongs to this player? One pad and two people: the pad is player 2
+func pad_of(slot: int) -> int:
+	var pads := Input.get_connected_joypads()
+	if test_pad >= 0:
+		pads = [test_pad]
+	if pads.is_empty():
+		return -1
+	if humans == 1:
+		return pads[0] if slot == 0 else -1
+	if pads.size() == 1:
+		return pads[0] if slot == 1 else -1
+	return pads[slot]
+
+
+func _key(k: Key) -> bool:
+	return Input.is_physical_key_pressed(k)
+
+
+func order(slot: int, g: Sim) -> Sim.Order:
+	var o := Sim.Order.new()
+	var one := slot == 0 or humans == 1
+	var two := slot == 1 or humans == 1
+	var left := one and _key(KEY_A) or two and _key(KEY_LEFT)
+	var right := one and _key(KEY_D) or two and _key(KEY_RIGHT)
+	var up := one and _key(KEY_W) or two and _key(KEY_UP)
+	var down := one and _key(KEY_S) or two and _key(KEY_DOWN)
+	var act := one and _key(KEY_SPACE) or two and (_key(KEY_ENTER) or _key(KEY_KP_ENTER) or _key(KEY_KP_0) or (right_ctrl and not web))
+	var stick := Vector2.ZERO
+	var keys := Vector2(int(right) - int(left), int(up) - int(down))
+	var pad := pad_of(slot)
+	if pad >= 0:
+		var l := Vector2(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X), -Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y))
+		var r := Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), -Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
+		stick = r if r.length() > 0.4 else (l if l.length() > 0.4 else Vector2.ZERO)
+		left = left or l.x < -0.4 or Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT)
+		right = right or l.x > 0.4 or Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT)
+		up = up or Input.is_joy_button_pressed(pad, JOY_BUTTON_A)
+		down = down or l.y < -0.5 or Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN)
+		act = act or Input.is_joy_button_pressed(pad, JOY_BUTTON_X) or Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > 0.4
+	var by_mouse := humans == 1 and slot == 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	act = act or by_mouse
+	o.mx = int(right) - int(left)
+	o.down = down
+	var q := g.p[slot]
+	if g.mode == Sim.ARCHER:
+		o.act = act
+		_aim(slot, g, o, keys, stick, by_mouse)
+		if q.draw > 0 and up:                # up means "aim up" while drawing, not "jump" right after the shot
+			_block_up[slot] = true
+	elif g.mode == Sim.KATANA:
+		if act and not _was[slot]:
+			_pend[slot] = EARLY
+		if _pend[slot] > 0:
+			if q.sw == 0 and q.rec <= 1 and q.act == 0:
+				o.act = true
+				_pend[slot] = 0
+			else:
+				_pend[slot] -= 1
+	if not up:
+		_block_up[slot] = false
+	o.up = up and not _block_up[slot]
+	_was[slot] = act
+	return o
+
+
+func _aim(slot: int, g: Sim, o: Sim.Order, keys: Vector2, stick: Vector2, by_mouse: bool) -> void:
+	var q := g.p[slot]
+	if not o.act and q.draw == 0:
+		_drawing[slot] = false
+		return
+	var pw := 0.5 + 0.5 * clampf((q.draw - Sim.DRAW_MIN) / (Sim.DRAW_FULL * g.f[slot].draw - Sim.DRAW_MIN), 0.0, 1.0)
+	var best := Bot.lead(g, slot, pw)
+	var to_ball := Vector2(best[0], best[1])
+	var limit := 8.0
+	snapped[slot] = false
+	if by_mouse or (mouse_aims and humans == 1 and stick == Vector2.ZERO and keys == Vector2.ZERO):
+		mouse_aims = true
+		var from := Vector2(q.x + (-1 if slot == 1 else 1) * Sim.BOW_X, q.y + Sim.BOW_Y)
+		aim[slot] = (mouse - from).normalized() if mouse.distance_to(from) > 0.05 else to_ball
+	elif stick != Vector2.ZERO:
+		mouse_aims = false
+		aim[slot] = stick.normalized()
+	else:
+		limit = 22.6
+		if keys != Vector2.ZERO:
+			mouse_aims = false
+			aim[slot] = keys.normalized()
+		elif not _drawing[slot]:             # no key held: the nearest of the eight directions to the ball
+			aim[slot] = Vector2.from_angle(roundf(to_ball.angle() / (PI / 4)) * PI / 4)
+	_drawing[slot] = true
+	var a := aim[slot]
+	if absf(a.angle_to(to_ball)) <= deg_to_rad(limit * help):
+		o.ax = best[0]
+		o.ay = best[1]
+		snapped[slot] = true
+		meet[slot] = Vector2(best[3], best[4])
+	else:
+		var ax: float = a.x
+		var ay: float = a.y
+		var l := sqrt(ax * ax + ay * ay)
+		o.ax = ax / l
+		o.ay = ay / l
+
+
+## what to show on the screen: pairs of key and meaning
+func names(slot: int, art: int) -> Array:
+	var pad := pad_of(slot) >= 0
+	var move := "A  D" if slot == 0 else "LEFT  RIGHT"
+	var jump := "W" if slot == 0 else "UP"
+	var low := "S" if slot == 0 else "DOWN"
+	var act := "SPACE" if slot == 0 else "ENTER"
+	var net := "D" if slot == 0 else "LEFT"
+	if pad:
+		move = "STICK"
+		jump = "A"
+		low = "DOWN"
+		net = "TO THE NET"
+		act = "X"
+	var out := [[move, "run"], [jump, "jump, hold = higher"]]
+	if art == Sim.KATANA:
+		out.append([act, "rising cut"])
+		out.append([act + " + " + net, "level cut"])
+		out.append([act + " + " + low, "falling cut"])
+	elif art == Sim.ARCHER:
+		if humans == 1 and not pad:
+			act = "MOUSE / " + act
+		out.append(["HOLD " + act, "draw the bow"])
+		out.append(["MOUSE / KEYS" if humans == 1 and not pad else ("RIGHT STICK" if pad else "DIRECTION KEYS"), "aim"])
+		out.append(["LET GO", "shoot"])
+	else:
+		out.append(["YOUR BODY", "hits the ball: the spot you touch sets its direction"])
+	return out
