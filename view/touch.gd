@@ -20,6 +20,7 @@ var stage                                ## the Stage
 var app                                  ## the App
 var visible_now := false
 var enabled := false                     ## the first touch turns it on, a key or a gamepad button off
+var log := false                         ## ?touchlog: the browser test reads what the fingers ordered, without forcing the controls on
 var forced := false                      ## ?touch in the address or --touch: stays on
 var axis := Vector2.ZERO                 ## stick, -1 to 1, y up
 var jump := false

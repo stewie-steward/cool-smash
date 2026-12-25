@@ -24,6 +24,7 @@ func _ready() -> void:
 	app.cfg.keep = not o.has("--play")
 	app.touch.enabled = o.has("--touch")      # for tests and for a screen that does not say it has touch
 	app.touch.forced = app.touch.enabled
+	app.touch.log = o.has("--touchlog")
 	add_child(app)
 	if o.has("--play"):
 		var r := Robot.new()

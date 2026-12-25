@@ -111,7 +111,7 @@ func order(slot: int, g: Sim) -> Sim.Order:
 		_block_up[slot] = false
 	o.up = (up and not _block_up[slot]) or tup
 	_was[slot] = act
-	if tc and touch.forced:                  # lets the browser test see what a finger did
+	if tc and (touch.forced or touch.log):                  # lets the browser test see what a finger did
 		var line := "TOUCH order mx=%d up=%s down=%s act=%s ay=%s" % [o.mx, o.up, o.down, o.act, o.ay > 0.0]
 		if line != _line:
 			_line = line
