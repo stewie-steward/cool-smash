@@ -31,8 +31,11 @@ func ground(ci: CanvasItem, r: Rect2) -> void:
 ## draws with the court's own code, moved so that `from` of the court lands on `at`
 func _moved(ci: CanvasItem, at: Vector2, from: Vector2, what: Callable) -> void:
 	ci.draw_set_transform(at - from)
+	_court.pen.host = ci
+	_court.pen.base = Transform2D(0.0, at - from)
 	what.call()
 	_court.pen.flush(ci)
+	_court.pen.base = Transform2D.IDENTITY
 	ci.draw_set_transform(Vector2.ZERO)
 
 

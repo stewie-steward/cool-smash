@@ -1,5 +1,6 @@
 extends RefCounted
-## One fighter drawn from joints. The blade stands exactly where the rules have it; everything else follows softly.
+## One fighter: painted body parts on a skeleton of joints. The blade stands exactly where the rules have it;
+## everything else follows softly.
 const Sim := preload("res://rules/sim.gd")
 const Look := preload("res://view/look.gd")
 const Pen := preload("res://view/pen.gd")
@@ -7,6 +8,9 @@ const THIGH := 0.47
 const SHIN := 0.47
 const UPPER := 0.31
 const FORE := 0.31
+## every picture holds the part on the left and its outline shape on the right
+const PARTS := ["head", "torso", "skirt", "upperarm", "forearm", "thigh", "shin", "foot"]
+static var _pictures := {}
 
 var slot := 0
 var id := "renji"
@@ -40,6 +44,7 @@ var _p: Sim.Player
 var _f: Sim.Fighter
 var _at := Vector2.ZERO
 var _zoom := 1.0
+var _tex := {}
 
 
 func _init(p_slot: int, p_id: String) -> void:
@@ -48,6 +53,12 @@ func _init(p_slot: int, p_id: String) -> void:
 	dir = -1 if slot == 1 else 1
 	c = Look.side_colors(slot)
 	big = 1.28 if id == "iwao" else 1.0
+	var who := "iwao" if id == "iwao" else "renji"
+	for n: String in PARTS:
+		var k := who + "-" + n
+		if not _pictures.has(k):
+			_pictures[k] = load("res://assets/parts/%s.webp" % k)
+		_tex[n] = _pictures[k]
 
 
 func touched(to_ball: Vector2, low: bool) -> void:
@@ -220,27 +231,27 @@ func _s(v: Vector2) -> Vector2:
 	return Look.at(_at.x + v.x * dir, _at.y + v.y)
 
 
-func _bone(ci: Pen, a: Vector2, b: Vector2, wa: float, wb: float, col: Color) -> void:
+## hangs a picture between two points: its top edge on `a`, its lower edge on `b` (both a little over)
+func _part(ci: Pen, name: String, a: Vector2, b: Vector2, wide := 1.0, far := false, over := 0.0, tinted := true) -> void:
+	var tex: Texture2D = _tex[name]
+	var size := Vector2(tex.get_width() * 0.5, tex.get_height())
 	var p := _s(a)
 	var q := _s(b)
-	var ra := wa * Look.M * 0.5
-	var rb := wb * Look.M * 0.5
-	var line: Color = c.line
-	ci.draw_circle(p, ra + 2.0, line, true, -1.0, true)
-	ci.draw_circle(q, rb + 2.0, line, true, -1.0, true)
-	ci.bar(p, q, ra + 2.4, rb + 2.4, line)
-	ci.draw_circle(p, ra, col, true, -1.0, true)
-	ci.draw_circle(q, rb, col, true, -1.0, true)
-	ci.bar(p, q, ra + 0.4, rb + 0.4, col)
-
-
-func _shape(ci: Pen, pts: Array[Vector2], col: Color) -> void:
-	var out := PackedVector2Array()
-	for v in pts:
-		out.append(_s(v))
-	ci.draw_colored_polygon(out, col)
-	out.append(out[0])
-	ci.draw_polyline(out, c.line, 3.0, true)
+	var length := p.distance_to(q)
+	if length < 1.0:
+		return
+	var u := (q - p) / length
+	var scale := length * (1.0 + 2.0 * over) / size.y
+	var across := Vector2(u.y, -u.x) * scale * wide * dir
+	var move := Transform2D(across, u * scale, p - u * length * over)
+	var to := Rect2(Vector2(-size.x * 0.5, 0), size)
+	var col := Color.WHITE
+	if slot == 1 and tinted:                 # the right side wears dark red
+		col = Color(0.95, 0.52, 0.56)
+	if far:
+		col = col.darkened(0.3)
+	ci.picture(tex, Rect2(Vector2(size.x, 0), size), to, move, Color(c.line, 1.0 if slot == 0 else 0.5))
+	ci.picture(tex, Rect2(Vector2.ZERO, size), to, move, col)
 
 
 func _light(ci: Pen, a: Vector2, b: Vector2, w := 3.0) -> void:
@@ -266,32 +277,18 @@ func _leg(ci: Pen, foot: Vector2, far: bool) -> void:
 	var h := hip + Vector2(-0.05 if far else 0.05, 0)
 	var ankle := reach(h, foot + Vector2(0, 0.09), THIGH + SHIN - 0.01)
 	var knee := joint(h, ankle, THIGH, SHIN, 1.0)
-	var cloth: Color = c.cloth
-	var plate: Color = c.plate2 if far else c.plate
-	if far:
-		cloth = cloth.darkened(0.25)
-		plate = plate.darkened(0.25)
-	var w := 0.5 + 0.5 * big
-	_bone(ci, h, knee, 0.25 * w, 0.21 * w, cloth)
-	_bone(ci, knee, ankle, 0.17 * w, 0.11 * w, plate)
-	if not far:
-		_light(ci, knee + (ankle - knee) * 0.2 + Vector2(0.05, 0), knee + (ankle - knee) * 0.75 + Vector2(0.03, 0), 2.0)
-	_bone(ci, ankle + Vector2(-0.03, -0.045), ankle + Vector2(0.14, -0.055), 0.10, 0.07, cloth.darkened(0.2))
+	var w := 0.6 + 0.4 * big
+	_part(ci, "foot", ankle + Vector2(0.04, 0.05), ankle + Vector2(0.04, -0.10), 1.0, far)
+	_part(ci, "shin", knee, ankle, w, far, 0.07)
+	_part(ci, "thigh", h, knee, w * 1.35, far, 0.12)
 
 
 func _arm(ci: Pen, shoulder: Vector2, hand: Vector2, far: bool) -> void:
 	var h := reach(shoulder, hand, UPPER + FORE - 0.01)
 	var elbow := joint(shoulder, h, UPPER, FORE, -1.0)
-	var cloth: Color = c.cloth
-	var plate: Color = c.plate2 if far else c.plate
-	if far:
-		cloth = cloth.darkened(0.25)
-		plate = plate.darkened(0.25)
-	var w := 0.55 + 0.45 * big
-	_bone(ci, shoulder, elbow, 0.17 * w, 0.13 * w, cloth)
-	_bone(ci, elbow, h, 0.13 * w, 0.10 * w, plate)
-	ci.draw_circle(_s(h), 0.055 * Look.M * w + 2.0, c.line, true, -1.0, true)
-	ci.draw_circle(_s(h), 0.055 * Look.M * w, Color("d8a27c").darkened(0.25 if far else 0.0), true, -1.0, true)
+	var w := 0.6 + 0.4 * big
+	_part(ci, "upperarm", shoulder, elbow, w * 1.3, far, 0.16)
+	_part(ci, "forearm", elbow, h + (h - elbow).normalized() * 0.07, w, far, 0.05)
 
 
 func draw(ci: Pen) -> void:
@@ -311,54 +308,17 @@ func draw(ci: Pen) -> void:
 		ci.draw_line(_s(hip + Vector2(0.18, 0.11)), _s(hip + Vector2(-0.60, -0.21)), Color("20242c"), 7.0, true)
 		ci.draw_line(_s(hip + Vector2(0.20, 0.12)), _s(hip + Vector2(0.36, 0.19)), c.sash, 7.0, true)
 	_leg(ci, foot_b, false)
-	var w := 0.19 * big
-	# body
-	_shape(ci, [chest + back * (w + 0.02) + up * 0.05, chest - back * (w + 0.02) + up * 0.05, chest - back * (w + 0.06) - up * 0.14, hip - back * (w - 0.02) + up * 0.05, hip + back * (w - 0.02) + up * 0.05, chest + back * (w + 0.05) - up * 0.16], c.plate)
-	for i in 3:
-		var a := chest - up * (0.12 + i * 0.12)
-		ci.draw_line(_s(a + back * w), _s(a - back * (w + 0.02)), c.plate2, 3.0, true)
-	_light(ci, chest - back * (w * 0.55) - up * 0.06, chest - back * (w * 0.55) - up * 0.40, 2.5)
-	# skirt of plates, swings against the run
-	for i in 3:
-		var a := hip + back * (w * (1.0 - i * 0.72)) + up * 0.04
-		var b := hip + back * (w * (1.0 - (i + 1) * 0.72)) + up * 0.04
-		var low := Vector2(skirt * 1.2 + (i - 1) * 0.07, -0.30)
-		_shape(ci, [a, b, b + low, a + low], c.plate if i != 1 else c.plate2)
-	ci.draw_line(_s(hip + back * w + up * 0.05), _s(hip - back * w + up * 0.05), c.sash, 10.0, true)
-	_draw_head(ci, chest)
+	_part(ci, "torso", chest + up * 0.15, hip - up * 0.02, 1.0 if big == 1.0 else 1.18)
+	# hip plates swing against the run
+	_part(ci, "skirt", hip + up * 0.09, hip + Vector2(skirt * 0.6, -0.33), 1.0 if big == 1.0 else 1.15)
+	var high := _turn(Vector2(0, 1), lean * 0.4)
+	var neck := 0.0 if big == 1.0 else 0.055          # his picture is all head: it sits lower
+	_part(ci, "head", head + high * (0.17 - neck), head - high * (0.17 + neck), 1.0, false, 0.0, false)
 	if _mode == Sim.KATANA:
 		_draw_blade(ci)
 	elif _mode == Sim.ARCHER:
 		_draw_bow(ci, chest)
 	_arm(ci, sho_b, hand_b, false)
-	# shoulder plate: one big one for the duelist, two wide ones for the wall
-	var sw := 0.17 if big == 1.0 else 0.25
-	_shape(ci, [chest + back * (sw * 0.7) + up * 0.10, chest - back * (sw * 1.0) + up * 0.07, chest - back * (sw * 1.15) - up * 0.17, chest + back * (sw * 0.75) - up * 0.19], c.plate)
-	ci.draw_line(_s(chest + back * (sw * 0.7) - up * 0.01), _s(chest - back * (sw * 1.05) - up * 0.03), c.plate2, 3.0, true)
-	ci.draw_line(_s(chest + back * (sw * 0.72) - up * 0.10), _s(chest - back * (sw * 1.1) - up * 0.11), c.plate2, 3.0, true)
-	_light(ci, chest + back * (sw * 0.75) - up * 0.18, chest - back * (sw * 1.1) - up * 0.165, 2.5)
-
-
-func _draw_head(ci: Pen, chest: Vector2) -> void:
-	var skin := Color("d8a27c")
-	_bone(ci, chest + Vector2(0.01, 0.02), head - Vector2(0.01, 0.08), 0.11 * big, 0.11 * big, skin.darkened(0.15))
-	var r := 0.125 if big == 1.0 else 0.135
-	var h := _s(head)
-	ci.draw_circle(h, r * Look.M + 2.0, c.line, true, -1.0, true)
-	ci.draw_circle(h, r * Look.M, skin, true, -1.0, true)
-	var m := Look.M
-	var x := func(px: float, py: float) -> Vector2: return h + Vector2(px * m * dir, -py * m)
-	if id == "iwao":                         # bald, grey beard
-		ci.draw_colored_polygon(PackedVector2Array([x.call(-0.02, -0.04), x.call(0.125, -0.02), x.call(0.12, -0.12), x.call(0.05, -0.20), x.call(-0.04, -0.12)]), Color("8d9298"))
-		ci.draw_line(x.call(0.04, 0.045), x.call(0.12, 0.03), Color("5c6066"), 4.0, true)
-	else:                                    # topknot
-		var hair := Color("15171c")
-		ci.draw_colored_polygon(PackedVector2Array([x.call(0.10, 0.09), x.call(0.02, 0.135), x.call(-0.08, 0.12), x.call(-0.14, 0.02), x.call(-0.12, -0.08), x.call(-0.05, -0.05), x.call(-0.03, 0.05)]), hair)
-		ci.draw_line(x.call(-0.05, 0.12), x.call(-0.07, 0.22), c.sash, 5.0, true)
-		ci.draw_circle(x.call(-0.075, 0.225), 0.05 * m, hair, true, -1.0, true)
-		ci.draw_line(x.call(-0.09, 0.23), x.call(-0.20 + skirt * 0.3, 0.17), hair, 7.0, true)
-		ci.draw_line(x.call(0.04, 0.04), x.call(0.12, 0.02), hair, 4.0, true)
-	ci.draw_circle(x.call(0.075, 0.0), 2.6, Color("15171c"), true, -1.0, true)
 
 
 func _draw_blade(ci: Pen) -> void:

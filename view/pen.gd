@@ -13,6 +13,18 @@ var _p := PackedVector2Array()
 var _c := PackedColorArray()
 var _u := PackedVector2Array()
 var _i := PackedInt32Array()
+var host: CanvasItem                     ## where pictures go; set before drawing
+var base := Transform2D.IDENTITY         ## the transform the host is drawing with
+
+
+## a piece of a picture, in the order of the shapes around it
+func picture(tex: Texture2D, from: Rect2, to: Rect2, move: Transform2D, col: Color) -> void:
+	if host == null:
+		return
+	flush(host)
+	host.draw_set_transform_matrix(base * move)
+	host.draw_texture_rect_region(tex, to, from, col)
+	host.draw_set_transform_matrix(base)
 
 
 static func sheet() -> ImageTexture:

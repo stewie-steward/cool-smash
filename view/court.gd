@@ -43,6 +43,7 @@ func _draw() -> void:
 		var f := stage.feet[i]
 		_oval(Look.at(f.x, 0.0) + Vector2(0, 5), 62.0 / (1.0 + f.y * 0.5), Color(0, 0, 0, 0.45))
 	_oval(Look.at(stage.ball.x, 0.0) + Vector2(0, 5), 50.0 / (1.0 + stage.ball.y * 0.25), Color(0, 0, 0, 0.35))
+	pen.host = self
 	for i in people:
 		stage.figs[i].draw(pen)
 	if g.mode == Sim.ARCHER:
