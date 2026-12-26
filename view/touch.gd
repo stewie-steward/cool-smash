@@ -26,14 +26,15 @@ var axis := Vector2.ZERO                 ## stick, -1 to 1, y up
 var jump := false
 var act := false
 var act_vec := Vector2.ZERO              ## the drag on the action button, -1 to 1, y up
-var _stick_i := -1
+const NONE := 1 << 40                   ## no finger: iOS ids can wrap to negative numbers, but stay within 32 bits
+var _stick_i := NONE
 var _stick_o := Vector2.ZERO
 var _stick_p := Vector2.ZERO
-var _jump_i := -1
-var _act_i := -1
+var _jump_i := NONE
+var _act_i := NONE
 var _act_o := Vector2.ZERO
 var _act_p := Vector2.ZERO
-var _pause_i := -1
+var _pause_i := NONE
 
 
 func _ready() -> void:
@@ -63,7 +64,7 @@ func _input(e: InputEvent) -> void:
 
 func _process(_dt: float) -> void:
 	if not live():
-		if _stick_i >= 0 or _jump_i >= 0 or _act_i >= 0 or _pause_i >= 0:
+		if _stick_i != NONE or _jump_i != NONE or _act_i != NONE or _pause_i != NONE:
 			_release_all()
 		if visible_now:
 			visible_now = false
@@ -81,13 +82,13 @@ func _down(i: int, p: Vector2) -> void:
 	var arts: bool = stage.g.mode != Sim.CLASSIC
 	if p.x >= 960.0:
 		if p.distance_to(JUMP_AT) < JUMP_R * 1.5 or not arts:
-			if _jump_i < 0:
+			if _jump_i == NONE:
 				_jump_i = i
-		elif _act_i < 0:
+		elif _act_i == NONE:
 			_act_i = i
 			_act_o = p
 			_act_p = p
-	elif _stick_i < 0:
+	elif _stick_i == NONE:
 		_stick_i = i
 		_stick_o = p
 		_stick_p = p
@@ -107,31 +108,31 @@ func _move(i: int, p: Vector2) -> void:
 
 func _up(i: int) -> void:
 	if i == _stick_i:
-		_stick_i = -1
+		_stick_i = NONE
 	if i == _jump_i:
-		_jump_i = -1
+		_jump_i = NONE
 	if i == _act_i:
-		_act_i = -1
+		_act_i = NONE
 	if i == _pause_i:
-		_pause_i = -1
+		_pause_i = NONE
 	_refresh()
 
 
 func _release_all() -> void:
-	_stick_i = -1
-	_jump_i = -1
-	_act_i = -1
-	_pause_i = -1
+	_stick_i = NONE
+	_jump_i = NONE
+	_act_i = NONE
+	_pause_i = NONE
 	_refresh()
 
 
 func _refresh() -> void:
 	axis = Vector2.ZERO
-	if _stick_i >= 0:
+	if _stick_i != NONE:
 		var d := ((_stick_p - _stick_o) / R_STICK).limit_length(1.0)
 		axis = Vector2(d.x, -d.y)
-	jump = _jump_i >= 0
-	act = _act_i >= 0
+	jump = _jump_i != NONE
+	act = _act_i != NONE
 	act_vec = Vector2.ZERO
 	if act:
 		var d := ((_act_p - _act_o) / R_AIM).limit_length(1.0)
@@ -147,13 +148,13 @@ func _draw() -> void:
 	var c := Look.ACCENT
 	var base := Color(Look.BG2, 0.35)
 	# stick
-	var o := _stick_o if _stick_i >= 0 else REST_STICK
-	var k := o + (_stick_p - _stick_o).limit_length(R_STICK) if _stick_i >= 0 else REST_STICK
+	var o := _stick_o if _stick_i != NONE else REST_STICK
+	var k := o + (_stick_p - _stick_o).limit_length(R_STICK) if _stick_i != NONE else REST_STICK
 	draw_circle(o, R_STICK, base, true, -1.0, true)
-	draw_arc(o, R_STICK, 0.0, TAU, 64, Color(c, 0.55 if _stick_i >= 0 else 0.28), 4.0, true)
-	draw_circle(k, 58.0, Color(c, 0.55 if _stick_i >= 0 else 0.22), true, -1.0, true)
+	draw_arc(o, R_STICK, 0.0, TAU, 64, Color(c, 0.55 if _stick_i != NONE else 0.28), 4.0, true)
+	draw_circle(k, 58.0, Color(c, 0.55 if _stick_i != NONE else 0.22), true, -1.0, true)
 	draw_arc(k, 58.0, 0.0, TAU, 40, Color(Look.TEXT, 0.5), 3.0, true)
-	if _stick_i < 0:
+	if _stick_i == NONE:
 		Look.text(self, REST_STICK + Vector2(0, -R_STICK - 14), "RUN", 26, Color(Look.TEXT, 0.6), 1, false)
 	# jump
 	var jc := Look.OK
@@ -166,16 +167,16 @@ func _draw() -> void:
 	if arts:
 		var ac := Look.GOLD
 		var name_ := "CUT" if stage.g.mode == Sim.KATANA else "BOW"
-		var at := _act_o if _act_i >= 0 else ACT_AT
+		var at := _act_o if _act_i != NONE else ACT_AT
 		draw_circle(at, ACT_R, Color(base, 0.45 if act else 0.35), true, -1.0, true)
 		draw_arc(at, ACT_R, 0.0, TAU, 56, Color(ac, 0.85 if act else 0.5), 4.0, true)
-		if _act_i >= 0 and stage.g.mode == Sim.ARCHER:
+		if _act_i != NONE and stage.g.mode == Sim.ARCHER:
 			var kk := at + (_act_p - _act_o).limit_length(R_AIM)
 			draw_line(at, kk, Color(ac, 0.7), 6.0, true)
 			draw_circle(kk, 34.0, Color(ac, 0.75), true, -1.0, true)
 		else:
 			Look.text(self, at + Vector2(0, 10), name_, 34, Color(ac, 0.9 if act else 0.65), 1, false)
-		if _act_i < 0 and stage.g.mode == Sim.ARCHER:
+		if _act_i == NONE and stage.g.mode == Sim.ARCHER:
 			Look.text(self, at + Vector2(0, ACT_R + 34), "HOLD, DRAG TO AIM", 22, Color(Look.TEXT, 0.6), 1, false)
 	# pause
 	draw_circle(PAUSE_AT, PAUSE_R, Color(Look.BG2, 0.5), true, -1.0, true)
