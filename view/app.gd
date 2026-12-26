@@ -121,6 +121,7 @@ func _entries() -> Dictionary:
 		"audio": true,
 		"music": false,
 		"wipe": _wipe,
+		"empty_board": "NO ENTRY YET. FINISH A MATCH AGAINST THE COMPUTER.",
 	}
 
 

@@ -10,6 +10,8 @@ var ground: Callable                     ## func(ci, rect): what lies behind a c
 var themes: Array = ["FUTURE SAMURAI"]
 var lights: Array = ["NORMAL"]
 var set_light: Callable                  ## func(index)
+var set_theme: Callable                  ## func(index)
+var theme := 0
 var closed: Callable
 var light := 0
 var animate := true
@@ -30,7 +32,7 @@ func _buttons() -> Array:
 	var out := []
 	if closed.is_valid():
 		out.append(["BACK", "back"])
-	out.append(["THEME: " + str(themes[0]), "theme"])
+	out.append(["THEME: " + str(themes[theme]), "theme"])
 	out.append(["LIGHT: " + str(lights[light]), "light"])
 	out.append(["ANIMATION: " + ("ON" if animate else "OFF"), "animate"])
 	return out
@@ -47,6 +49,10 @@ func _tap(p: Vector2) -> void:
 			match list[n][1]:
 				"back":
 					closed.call()
+				"theme":
+					theme = (theme + 1) % themes.size()
+					if set_theme.is_valid():
+						set_theme.call(theme)
 				"light":
 					light = (light + 1) % lights.size()
 					if set_light.is_valid():

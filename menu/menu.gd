@@ -126,7 +126,7 @@ func close() -> void:
 
 
 func row_height() -> float:
-	return 120.0 if big() else 66.0
+	return 124.0 if big() else 66.0
 
 
 func _make(kind: int, text: String, act: Callable, hint: String, role: Color) -> Row:
@@ -331,7 +331,7 @@ func _input(e: InputEvent) -> void:
 # ---------------------------------------------------------------- the pages
 
 func show_main(focus := 0) -> void:
-	open("main", "", Callable(), {"area": Rect2(140, 414 if big() else 420, 640, 662), "tip_at": Vector2(140, 406)})
+	open("main", "", Callable(), {"area": Rect2(140, 408 if big() else 420, 640, 672), "tip_at": Vector2(140, 406)})
 	var go := bool(_ask("can_continue", false))
 	add(Row.BUTTON, "PLAY", func() -> void: show_play(), str(_ask("play_hint", "")), S.PLAY)
 	add(Row.BUTTON, "CONTINUE", func() -> void: game["continue"].call(), "Back to the match on hold" if go else "", S.INFO).dead = not go
@@ -373,7 +373,7 @@ func show_board() -> void:
 	var wide := 1640.0
 	open("board", "LEADERBOARD", show_main.bind(2), {"area": Rect2(140, 236, wide, footer_y() - 250), "title_at": Vector2(136, 170), "tip_at": Vector2(140, 214)})
 	if board.list.is_empty():
-		label("NO ENTRY YET. FINISH A GAME AGAINST THE COMPUTER.", S.MUTED)
+		label(str(game.get("empty_board", "NO ENTRY YET.")), S.MUTED)
 	var n := 0
 	for e: Dictionary in board.list:
 		n += 1
