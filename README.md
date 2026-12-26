@@ -2,7 +2,7 @@
 
 Two samurai, one net, one ball. Volleyball with your body, your katana or your bow.
 
-**Play in the browser:** https://stewie-steward.github.io/cool-smash/ (test version, needs a keyboard or a gamepad)
+**Play in the browser:** https://stewie-steward.github.io/cool-smash/ (test version; keyboard, gamepad or touch)
 
 The ball must come down on the other side. At most three touches per side; the walls give the ball back. A round goes to 9 with two ahead, two rounds win.
 
@@ -18,7 +18,9 @@ The ball must come down on the other side. At most three touches per side; the w
 | Down | S | arrow down | stick down |
 | Cut, draw the bow | Space | Enter | X or right trigger |
 
-Alone against the computer both sets of keys work. Esc or P: pause. K: sliders for speed and feel. R after a point: watch it again.
+Alone against the computer both sets of keys work. Touch: the left thumb runs, buttons on the right jump and act, the top right button pauses.
+
+Esc or P: pause. K: sliders for speed and feel. R after a point: watch it again. The menu has a leaderboard and replay codes; `?demo` shows every picture of the game.
 
 ## Build
 Open the folder with Godot 4.8 (standard edition). Rules are in `rules/`, everything you see is in `view/`, tests are in `tests/`.

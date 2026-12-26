@@ -112,7 +112,7 @@ func _message(m: Match) -> void:
 			why = "THE SERVE CAME TOO LATE"
 		if why != "":
 			Look.text(self, Vector2(960, 296), why, 30, Look.TEXT, 1)
-		if stage.humans > 0:
+		if stage.humans > 0 and not (stage.dev.touch != null and stage.dev.touch.enabled):
 			Look.text(self, Vector2(960, 336), "R: WATCH THE POINT AGAIN", 22, Look.MUTED, 1)
 	elif m.state == Match.ROUND:
 		Look.panel(self, Rect2(960 - 520, 250, 1040, 190), Color(Look.BG2, 0.86), Color(c, 0.8), 2.5, 26.0)

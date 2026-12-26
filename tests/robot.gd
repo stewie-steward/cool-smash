@@ -110,15 +110,10 @@ func _click(at: Vector2) -> void:
 func _menus() -> void:
 	_check("the first opponent is the student", Settings.DEFAULT.skill == 0 and Settings.DEFAULT.players == 0)
 	_check("no tuning in the main menu", _line("TUNING") < 0)
+	_check("main menu: play, continue, leaderboard, settings, quit", app.items.map(func(i: Variant) -> String: return i.text) == ["PLAY", "CONTINUE", "LEADERBOARD", "SETTINGS"] + ([] if OS.has_feature("web") else ["QUIT"]) and app.items[1].dead)
 	await _pick(_line("SETTINGS"))
 	await _press(KEY_ENTER)
-	var v := app.items[_line("VOLUME")]
-	await _click(v.position + Vector2(70, 33))
-	_check("a click on the word Volume changes nothing", is_equal_approx(v.value, 0.8) and is_equal_approx(app.cfg.v.volume, 0.8))
-	await _click(v.position + Vector2(v.size.x - 40, 33))
-	_check("a click on the number changes nothing", is_equal_approx(v.value, 0.8))
-	await _click(v.position + Vector2(v.size.x * 0.71, 33))
-	_check("a click on the bar changes the volume to %.2f" % v.value, is_equal_approx(v.value, 0.5) and is_equal_approx(app.cfg.v.volume, 0.5))
+	_check("six tabs in order", app.items.slice(0, 6).map(func(i: Variant) -> String: return i.text) == ["GAME", "CONTROLS", "REPLAY", "GENERAL", "AUDIO", "VIDEO"])
 	await _pick(_line("GAME SPEED"))
 	await _press(KEY_LEFT)
 	_check("the game speed is in the settings: %.2f" % app.cfg.v.speed, is_equal_approx(app.cfg.v.speed, 0.95))
@@ -128,10 +123,21 @@ func _menus() -> void:
 	await _press(KEY_LEFT)
 	_check("the aim help is in the settings: %.1f" % app.cfg.v.aim_help, is_equal_approx(app.cfg.v.aim_help, 0.9) and is_equal_approx(app.stage.dev.help, 0.9))
 	await _press(KEY_RIGHT)
+	await _click(app.items[4].global_position + app.items[4].size * 0.5)
+	var v := app.items[_line("MASTER VOLUME")]
+	var mid: float = v.size.y * 0.5
+	await _click(v.global_position + Vector2(70, mid))
+	_check("a click on the word changes no volume", is_equal_approx(app.menu.prefs.audio.master, 0.8))
+	await _click(v.global_position + Vector2(v.size.x - 30, mid))
+	_check("a click on the number changes nothing", is_equal_approx(app.menu.prefs.audio.master, 0.8))
+	await _click(v.global_position + Vector2(v.size.x * 0.665, mid))
+	_check("a click on the bar changes the volume to %.2f" % app.menu.prefs.audio.master, is_equal_approx(app.menu.prefs.audio.master, 0.5) and is_equal_approx(app.snd.volume, 0.4))
+	await _click(app.items[5].global_position + app.items[5].size * 0.5)
 	await _pick(_line("CALM MODE"), 1)
 	_check("calm mode is on", app.cfg.v.calm and not app.cfg.v.full)
 	await _press(KEY_LEFT)
 	await _press(KEY_ESCAPE)
+	_check("escape leads back to the main menu", app.page == "main")
 	_check("no text with an underscore in the sliders", not "_" in app.cfg.tuning_text())
 	var a := Settings.new()                  # wins stay after a new start
 	a.file = "user://test-settings.cfg"
@@ -152,6 +158,52 @@ func _menus() -> void:
 		_check("keys for one player name the arrows: " + Look.ARTS[art], "LEFT  RIGHT" in s and "UP" in s and "A  D" in s)
 
 
+## every page of the menu as a picture, to be looked at
+func _tour() -> void:
+	var size_ := "phone" if app.menu.big() else "desk"
+	app.menu.board.add({"name": "PLAYER", "score": 640, "t": 90, "diff": "warrior", "won": true, "game": "KATANA", "speed": 1.0, "code": "x", "v": Look.VERSION})
+	await _shot(size_ + "-1-main")
+	app.show_play()
+	await _wait(0.1)
+	await _shot(size_ + "-2-play")
+	app.menu.show_board()
+	await _wait(0.1)
+	await _shot(size_ + "-3-board")
+	for t in 6:
+		app.menu.show_settings(app.show_main, t)
+		await _wait(0.1)
+		await _shot("%s-4-settings%d" % [size_, t])
+	app.cfg.v.players = 0
+	app.start_match()
+	app.stage.turbo = 8.0
+	app.stage.robot = _think
+	_minds = [Bot.new(0, "hard", 77, app.stage.g.f[0]), Bot.new(1, "hard", 78, app.stage.g.f[1])]
+	while app.stage.last == null:
+		await get_tree().process_frame
+	app.stage.robot = Callable()
+	_let_go()
+	app.stage.turbo = 1.0
+	app.pause()
+	await _wait(0.1)
+	await _shot(size_ + "-5-pause")
+	app.show_tuning()
+	await _wait(0.1)
+	await _shot(size_ + "-6-tuning")
+	app.menu.show_pause()
+	app._to_main()
+	await _wait(0.1)
+	await _shot(size_ + "-7-held")
+	app.held = false
+	app.stage.m.state = Match.DONE
+	app.show_end()
+	await _wait(1.0)
+	await _shot(size_ + "-8-end")
+	app.stage.stop()
+	app.menu.board.wipe()
+	_hashes = 1
+	_hashes_ok = 1
+
+
 ## no opponent: twelve tries in each art, and the match never ends
 func _practice() -> void:
 	app.show_play()
@@ -167,6 +219,16 @@ func _practice() -> void:
 	for round_ in 3:
 		var art := st.m.art()
 		arts.append(art)
+		if round_ == 0:                      # main menu and back: the match waits
+			await _press(KEY_ESCAPE)
+			await _pick(_line("MAIN MENU"))
+			await _press(KEY_ENTER)
+			_check("the match waits behind the main menu", app.page == "main" and st.on and st.paused and not app.items[1].dead)
+			await _pick(1)
+			await _press(KEY_ENTER)
+			_check("continue leads to the pause page", app.page == "pause")
+			await _press(KEY_ESCAPE)
+			_check("and on into the match", app.page == "" and not st.paused)
 		_check("the first try waits for its serve, with a hint", st.g.solo and st.g.live == 0 and st.g.server == 0 and not st.served[0][art])
 		while st.ready_wait > 0.0:
 			await get_tree().process_frame
@@ -244,6 +306,8 @@ func _run() -> void:
 				await _practice()
 			"idle":
 				await _idle()
+			"tour":
+				await _tour()
 			_:
 				await _play(name_)
 	_let_go()
@@ -255,7 +319,7 @@ func _run() -> void:
 	await _shot("tuning")
 	await _press(KEY_ESCAPE)
 	_check("tuning closes with Escape", app.page == "main")
-	_check("records played again: %d of %d end in the same state" % [_hashes_ok, _hashes], (_hashes > 0 or "menus" in games) and _hashes == _hashes_ok)
+	_check("records played again: %d of %d end in the same state" % [_hashes_ok, _hashes], (_hashes > 0 or "menus" in games or "tour" in games) and _hashes == _hashes_ok)
 	print("ROBOT ", "OK" if ok else "FAILED")
 	if not OS.has_feature("web"):
 		get_tree().quit(0 if ok else 1)
@@ -316,6 +380,7 @@ func _play(name_: String) -> void:
 	await _wait(0.2)
 	await _shot(name_ + "-end")
 	if not two:
+		_check("the match is in the leaderboard", not app.menu.board.list.is_empty() and app.menu.board.list[0].code != "")
 		var won := st.m.winner() == 0
 		var g: int = 0 if st.m.setup.duel else st.m.setup.arts[0] + 1
 		_check("%s is written down" % ("the win" if won else "no win"), app.cfg.has_won(g, 1) == won)

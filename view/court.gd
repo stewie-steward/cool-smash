@@ -7,12 +7,13 @@ const Figure := preload("res://view/figure.gd")
 const Stage := preload("res://view/stage.gd")
 const Hud := preload("res://view/hud.gd")
 const Pen := preload("res://view/pen.gd")
+const Assets := preload("res://view/assets.gd")
 const M := Look.M
 
 var pen := Pen.new()
 var stage: Stage
 var hud: Hud
-var _back: Texture2D = preload("res://assets/court.webp")
+var _back: Texture2D = Assets.COURT
 
 
 func _ready() -> void:
