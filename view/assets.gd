@@ -3,6 +3,9 @@ extends RefCounted
 ## The court and the menu take their files from here, the asset sheet shows the list.
 const MENU: Texture2D = preload("res://assets/menu.webp")
 const COURT: Texture2D = preload("res://assets/court.webp")
+## one court for each art (classic, katana, archer), each with its own dimming so that fighters and ball stand out
+const COURTS: Array[Texture2D] = [preload("res://assets/court-classic.webp"), COURT, preload("res://assets/court-archer.webp")]
+const COURT_TINTS: Array[Color] = [Color(0.56, 0.54, 0.60), Color(0.62, 0.68, 0.72), Color(0.46, 0.52, 0.58)]
 const M := 150.0
 const FIGHTERS := ["renji", "iwao"]
 const ARTS := ["CLASSIC", "KATANA", "ARCHER"]
@@ -93,7 +96,7 @@ func entries() -> Array:
 		_stage.land_x = 3.0
 		_stage.land_t = g.t + int((1.0 - fmod(t, 1.0)) * 150.0)
 		_moved(ci, at + Vector2(0, -20), Look.at(3.0, 0.0), func() -> void: _court._landing(g))})
-	for k: Array in [["menu picture (a third)", MENU], ["court picture (a third)", COURT]]:
+	for k: Array in [["menu picture (a third)", MENU], ["court, Classic (a third)", COURTS[0]], ["court, Katana (a third)", COURT], ["court, Archer (a third)", COURTS[2]]]:
 		var tex: Texture2D = k[1]
 		out.append({"group": "PICTURES", "name": k[0], "size": Vector2(tex.get_size()) / 3.0, "draw": func(ci: CanvasItem, at: Vector2, _t: float) -> void:
 			var s := Vector2(tex.get_size()) / 3.0

@@ -118,6 +118,9 @@ func _message(m: Match) -> void:
 		Look.panel(self, Rect2(960 - 520, 250, 1040, 190), Color(Look.BG2, 0.86), Color(c, 0.8), 2.5, 26.0)
 		Look.text(self, Vector2(960, 330), "ROUND FOR " + stage.who(g.winner), 60, c, 1)
 		Look.text(self, Vector2(960, 395), "%d : %d" % [m.points[0], m.points[1]], 50, Look.TEXT, 1)
+		if stage.humans == 1 and g.winner == 1 and m.points[0] <= 3:
+			Look.panel(self, Rect2(960 - 700, 454, 1400, 52), Color(Look.BG2, 0.9), Color(Look.GOLD, 0.6), 1.5, 12.0)
+			Look.text(self, Vector2(960, 489), stage.advice(), 23, Look.GOLD, 1)
 
 
 func _point_ball(m: Match) -> void:

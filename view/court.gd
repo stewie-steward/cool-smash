@@ -13,7 +13,6 @@ const M := Look.M
 var pen := Pen.new()
 var stage: Stage
 var hud: Hud
-var _back: Texture2D = Assets.COURT
 
 
 func _ready() -> void:
@@ -33,7 +32,7 @@ func _draw() -> void:
 	if stage.g == null:
 		return
 	var g := stage.g
-	draw_texture_rect(_back, Rect2(-20, -20, 1960, 1120), false, Color(0.62, 0.68, 0.72))
+	draw_texture_rect(Assets.COURTS[g.mode], Rect2(-20, -20, 1960, 1120), false, Assets.COURT_TINTS[g.mode])
 	hud.score(self, stage.m)
 	_ground(g)
 	if stage.land_ok and g.over == 0 and g.live != 0:
@@ -151,7 +150,8 @@ func _ball(g: Sim) -> void:
 		pen.flush(self)
 		Look.text(self, p + Vector2(0, -r - 34), "SERVE", 28, col, 1)
 		if stage.replay == null and not stage.is_bot(g.server) and not stage.served[g.server][g.mode]:
-			Look.text(self, p + Vector2(0, -r - 74), stage.dev.serve_tip(g.server, g.mode), 28, Look.TEXT, 1)
+			var up := -r - 74 if p.y - r - 74 > 360 else r + 60      # not behind the card of the round
+			Look.text(self, p + Vector2(0, up), stage.dev.serve_tip(g.server, g.mode), 28, Look.TEXT, 1)
 
 
 func _above() -> void:

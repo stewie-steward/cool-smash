@@ -334,7 +334,7 @@ func _controls() -> Array:
 		out.append("The pause button is at the top right.")
 	else:
 		out.append("SECOND PLAYER: arrows run and jump, Enter cuts or draws.")
-		out.append("Esc or P: pause.   R: watch the point again.   F1: tuning.   F3: times.")
+		out.append("P: pause.   R: watch the point again.   K: tuning.   L: times." if stage.dev.web else "Esc: pause.   R: watch the point again.   F1: tuning.   F3: times.")
 	return out
 
 

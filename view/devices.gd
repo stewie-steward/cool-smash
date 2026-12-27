@@ -170,8 +170,8 @@ func serve_tip(slot: int, art: int) -> String:
 	var jump := "A" if pad else ("W" if slot == 0 else "UP")
 	var act := "X" if pad else ("SPACE" if slot == 0 else "ENTER")
 	if art == Sim.ARCHER:
-		return "HOLD %s, THEN LET GO" % act
-	return "JUMP WITH %s, THEN CUT WITH %s" % [jump, act] if art == Sim.KATANA else "JUMP INTO THE BALL WITH %s" % jump
+		return "STEP BACK, HOLD %s, LET GO WHEN FULL" % act
+	return "STEP BACK, JUMP WITH %s, THEN CUT WITH %s" % [jump, act] if art == Sim.KATANA else "STEP BACK, THEN JUMP INTO THE BALL WITH %s" % jump
 
 
 ## what to show on the screen: pairs of key and meaning

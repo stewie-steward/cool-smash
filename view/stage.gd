@@ -333,10 +333,10 @@ func _after_step() -> void:
 
 func _count(n: int) -> void:
 	if n & Sim.N_HIT:
-		if g.hits == 1 and g.last_who == g.server:
-			served[g.server][g.mode] = true
 		_mine = _mine or g.last_who == 0
 	if n & Sim.N_CROSS:
+		if g.crossings == 1:                 # the serve is learnt once it has crossed the net
+			served[g.server][g.mode] = true
 		_mine = false
 	var q := g.p[0]
 	if n & Sim.N_MISS and q.sw == 0 and q.rec_miss == 1 and q.rec == Sim.SW_AFTER_MISS + g.f[0].miss:
