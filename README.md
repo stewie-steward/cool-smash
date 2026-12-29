@@ -26,3 +26,13 @@ Esc or P: pause. K: sliders for speed and feel. R after a point: watch it again.
 Open the folder with Godot 4.8 (standard edition). Rules are in `rules/`, everything you see is in `view/`, tests are in `tests/`.
 
 Made with Godot Engine; licences of the engine and its parts: `THIRD-PARTY.txt`.
+
+## Development
+
+This repository is a mirror: the game is developed elsewhere and published here as full source, so changes made directly here are not kept.
+
+Godot 4.8, standard edition (GDScript). The browser version on the `gh-pages` branch is the `Web` export preset:
+
+```sh
+godot --headless --export-release Web build/web/index.html
+```
