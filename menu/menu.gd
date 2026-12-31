@@ -347,13 +347,21 @@ func show_main(focus := 0) -> void:
 	var go := bool(_ask("can_continue", false))
 	add(Row.BUTTON, "PLAY", func() -> void: show_play(), str(_ask("play_hint", "")), S.PLAY)
 	add(Row.BUTTON, "CONTINUE", func() -> void: game["continue"].call(), "Back to the match on hold" if go else "", S.INFO).dead = not go
-	if bool(_ask("multiplayer", false)):         # together: on a play hub both lead into its lobby, elsewhere HOST shows how to get a hub
-		var half := (_width - 10.0) * 0.5
+	var multi := bool(_ask("multiplayer", false))
+	var half := (_width - 10.0) * 0.5
+	if multi:                                    # together: on a play hub both lead into its lobby, elsewhere HOST shows how to get a hub
 		add_at(Row.BUTTON, "JOIN", _to_hub.bind("#join"), 0, half, false, "Join friends with their code" if _hub == 1 else "Joining works on a play hub").dead = _hub != 1
 		add_at(Row.BUTTON, "HOST", _to_hub.bind("?host="), half + 10.0, half, true, "Open a room for friends" if _hub == 1 else "How to run a play hub for you and your friends")
 	add(Row.BUTTON, "LEADERBOARD", func() -> void: show_board(), "", S.OK)
-	add(Row.BUTTON, "SETTINGS", func() -> void: show_settings(show_main.bind(items.size() - 1), 0), "")
-	if not OS.has_feature("web"):
+	var at := items.size()
+	var settings := func() -> void: show_settings(show_main.bind(at), 0)
+	if OS.has_feature("web"):
+		add(Row.BUTTON, "SETTINGS", settings)
+	elif multi and big():                        # six lines do not fit on a small screen
+		add_at(Row.BUTTON, "SETTINGS", settings, 0, half, false)
+		add_at(Row.BUTTON, "QUIT", get_tree().quit, half + 10.0, half, true, "", S.DANGER)
+	else:
+		add(Row.BUTTON, "SETTINGS", settings)
 		add(Row.BUTTON, "QUIT", get_tree().quit, "", S.DANGER)
 	ready_page(focus)
 

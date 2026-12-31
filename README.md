@@ -2,7 +2,7 @@
 
 Two samurai, one net, one ball. Volleyball with your body, your katana or your bow.
 
-**Play in the browser:** https://stewie-steward.github.io/cool-smash/ (test version; keyboard, gamepad or touch)
+**Play in the browser:** https://stewie-steward.github.io/cool-smash/ (keyboard, gamepad or touch)
 
 The ball must come down on the other side. At most three touches per side; the walls give the ball back. A round goes to 9 with two ahead, two rounds win.
 
