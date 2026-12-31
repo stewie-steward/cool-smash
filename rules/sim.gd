@@ -45,6 +45,8 @@ const ARCHER_G := 6.5
 const ARCHER_FALL := 0.04
 const ARCHER_WALL := 0.9
 const SERVE_CLOCK := 720
+## online only: steps the ball stands still after a hit of each kind. The single game stops the picture instead
+const STOPS: Array[int] = [0, 0, 7, 5, 11, 3, 2, 4]
 enum { CLASSIC, KATANA, ARCHER }
 enum { NO_CUT, RISE, LEVEL, DOWN }
 enum { HIT_BODY, HIT_AIR, HIT_JUMP, HIT_CUT, HIT_SWEET, HIT_TIP, HIT_WEAK, HIT_ARROW }
@@ -111,6 +113,11 @@ class Player:
 	var act := 0
 	var land := 0
 
+	func take(o: Player) -> void:
+		x = o.x; y = o.y; vx = o.vx; vy = o.vy
+		lock = o.lock; sw = o.sw; sw_t = o.sw_t; sw_hit = o.sw_hit; rec = o.rec; rec_miss = o.rec_miss
+		arrows = o.arrows; draw = o.draw; reload = o.reload; act = o.act; land = o.land
+
 
 class Shot:
 	var x := 0.0
@@ -120,6 +127,9 @@ class Shot:
 	var pw := 0.0
 	var who := 0
 	var age := 0
+
+	func take(o: Shot) -> void:
+		x = o.x; y = o.y; vx = o.vx; vy = o.vy; pw = o.pw; who = o.who; age = o.age
 
 
 ## What one player holds during one step. ax, ay: direction of the bow, length 1.
@@ -131,6 +141,9 @@ class Order:
 	var ax := 0.0
 	var ay := 0.0
 
+	func take(o: Order) -> void:
+		mx = o.mx; up = o.up; down = o.down; act = o.act; ax = o.ax; ay = o.ay
+
 
 static var dir_c := PackedFloat64Array()
 static var dir_s := PackedFloat64Array()
@@ -139,6 +152,8 @@ var mode := CLASSIC
 var server := 0
 var tune: Tune
 var solo := false                    ## practice: nobody on the right side, no clock for the serve
+var stops := false                   ## online: a hard hit holds the ball for a moment, the fighters go on
+var stop := 0                        ## steps it is still held
 var f: Array[Fighter] = []
 var p: Array[Player] = []
 var shots: Array[Shot] = []
@@ -239,6 +254,28 @@ func _init(p_mode: int, p_server: int, f0: Fighter, f1: Fighter, p_tune: Tune) -
 	by = 3.4 if mode == ARCHER else 2.95
 
 
+## becomes a copy of another rally, down to the last value: the two share nothing that changes
+func take(o: RefCounted) -> void:
+	mode = o.mode; server = o.server; tune = o.tune; solo = o.solo; stops = o.stops; stop = o.stop; f = o.f
+	p[0].take(o.p[0])
+	p[1].take(o.p[1])
+	while shots.size() > o.shots.size():
+		shots.pop_back()
+	while shots.size() < o.shots.size():
+		shots.append(Shot.new())
+	for n in shots.size():
+		shots[n].take(o.shots[n])
+	t = o.t; live = o.live; over = o.over; winner = o.winner; why = o.why; side = o.side; touches = o.touches
+	crossings = o.crossings; stuck = o.stuck; events = o.events; hits = o.hits
+	bx = o.bx; by = o.by; bvx = o.bvx; bvy = o.bvy; bg = o.bg
+	note = o.note; last_kind = o.last_kind; last_who = o.last_who; last_quick = o.last_quick
+	stick = o.stick.duplicate()
+	log_t = o.log_t.duplicate()
+	log_who = o.log_who.duplicate()
+	log_kind = o.log_kind.duplicate()
+	log_x = o.log_x.duplicate()
+
+
 func tempo() -> float:
 	return 1.0 + tune.heat * crossings
 
@@ -254,6 +291,8 @@ func _hit_done(who: int, kind: int) -> void:
 	live = 1
 	events += 1
 	hits += 1
+	if stops:
+		stop = STOPS[kind] if kind != HIT_JUMP or last_quick else 0
 	note |= N_HIT
 	last_kind = kind
 	last_who = who
@@ -565,6 +604,9 @@ func step(a: Order, b: Order) -> void:
 		if t > SERVE_CLOCK and not solo:
 			_lose(server, WHY_CLOCK)
 		return
+	if stop > 0:
+		stop -= 1
+		return
 	var down := _ball_step(ARCHER_WALL if mode == ARCHER else 1.0)
 	var sd := 0 if bx < NET else 1
 	if sd != side:
@@ -585,6 +627,8 @@ func state_hash() -> int:
 		v.append_array(PackedFloat64Array([q.x, q.y, q.vx, q.vy, q.lock, q.sw, q.sw_t, q.sw_hit, q.rec, q.rec_miss, q.arrows, q.draw, q.reload, q.act]))
 	if tune.land > 0:
 		v.append_array(PackedFloat64Array([p[0].land, p[1].land]))
+	if stops:
+		v.append(stop)
 	for s in shots:
 		v.append_array(PackedFloat64Array([s.x, s.y, s.vx, s.vy, s.pw, s.who, s.age]))
 	var h := 2166136261

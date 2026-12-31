@@ -14,6 +14,8 @@ signal finished
 var cfg: Settings
 var snd: Sounds
 var dev := Devices.new()
+var link                                 ## view/online.gd while a match over the network runs: it moves everything, the stage draws
+var seat := 0                            ## the side of the only player at this screen
 var m: Match
 var g: Sim
 var humans := 1
@@ -70,6 +72,10 @@ var _rnd := RandomNumberGenerator.new()
 func start(setup: Match.Setup, p_humans: int, p_skill: String, server: int) -> void:
 	humans = p_humans
 	skill = p_skill
+	link = null
+	seat = 0
+	dev.seat = 0
+	dev.raw = false
 	dev.humans = humans
 	dev.help = cfg.v.aim_help
 	dev.mouse_aims = false
@@ -89,6 +95,29 @@ func start(setup: Match.Setup, p_humans: int, p_skill: String, server: int) -> v
 	_new_rally()
 
 
+## a match over the network, also when it starts again after the connection was gone
+func join(p_link: Node) -> void:
+	link = p_link
+	seat = link.see.me
+	humans = 1
+	dev.humans = 1
+	dev.seat = seat
+	dev.raw = true
+	dev.help = 1.0                       # the same help for both
+	dev.reset()
+	m = link.see.real.m
+	g = link.shown
+	figs = [Figure.new(0, m.setup.fighters[0]), Figure.new(1, m.setup.fighters[1])]
+	bots = []
+	on = true
+	paused = false
+	replay = null
+	last = null
+	lost = {"untouched": 0, "short": 0, "late": 0, "touches": 0, "missed": 0}
+	fx = []
+	_place()
+
+
 ## practice: the next of the three arts
 func next_art() -> void:
 	m.next_art()
@@ -104,11 +133,16 @@ func stop() -> void:
 	g = null
 
 
+## not a player at this screen
 func is_bot(i: int) -> bool:
+	if link != null:
+		return i != seat
 	return humans == 0 or (humans == 1 and i == 1)
 
 
 func who(i: int) -> String:
+	if link != null:
+		return link.names[i].to_upper()
 	return Look.NAMES[m.setup.fighters[i]]
 
 
@@ -176,6 +210,9 @@ func speed_now() -> float:
 func _process(dt: float) -> void:
 	if not on:
 		return
+	if link != null:
+		_linked(dt)
+		return
 	var real := minf(dt, 0.1)
 	if paused:
 		return
@@ -223,6 +260,11 @@ func _process(dt: float) -> void:
 		feet[i] = feet0[i].lerp(feet1[i], alpha)
 	if freeze <= 0.0:
 		_figures(real * clampf(speed_now(), 0.3, 3.0))
+	_traces(real)
+
+
+## what the ball and the effects leave behind
+func _traces(real: float) -> void:
 	for t in trail:
 		t[1] += real
 	while not trail.is_empty() and trail[0][1] > 0.16:
@@ -232,6 +274,79 @@ func _process(dt: float) -> void:
 	for e in fx:
 		e[2] += real
 	fx = fx.filter(func(e: Array) -> bool: return e[2] < e[3])
+
+
+## a match over the network on a phone: small letters are drawn bigger
+func phone() -> bool:
+	return link != null and dev.touch != null and dev.touch.enabled
+
+
+## over the network: the link moves everything, here it gets its sound, its effects and its poses
+func _linked(dt: float) -> void:
+	var real := minf(dt, 0.1)
+	clock += real
+	shake = maxf(0.0, shake - real * 5.0)
+	quick = maxf(0.0, quick - real)
+	link.step(dt)
+	if not on:
+		return
+	var see: Object = link.see
+	ready_wait = see.soon.ready / 120.0
+	alpha = 1.0
+	if m.state == Match.RALLY and ready_wait <= 0.0:
+		art_time[g.mode] += real
+	for i in 2:
+		feet[i] = see.feet[i]
+		feet1[i] = feet[i]
+		var v: Object = see.soon if i == seat else see.real
+		figs[i].mood = 0 if v.m.state == Match.RALLY or m.state == Match.RALLY or v.m.g.p[i].vx != 0.0 else (1 if i == m.g.winner else -1)
+	if g.over == 0:
+		ball1 = see.ball
+	for e: Array in see.events:
+		_link_event(e)
+	see.events.clear()
+	if g.over != 0:                          # it rolls out until the next rally begins
+		_acc = minf(_acc + real, 0.1)
+		while _acc >= Sim.DT:
+			_acc -= Sim.DT
+			ball0 = ball1
+			_loose_ball()
+	ball = ball1
+	land_x = see.land_x
+	land_ok = g.over == 0 and g.live != 0
+	land_t = g.t + int(see.land_t - see.ball_t)
+	land_len = see.land_len
+	step_ms = see.stats.usec / 1000.0 / maxf(1.0, see.stats.frames)
+	step_worst = see.stats.usec_most / 1000.0
+	_figures(real)
+	_traces(real)
+
+
+func _link_event(e: Array) -> void:
+	match e[0]:
+		"ball":                              # 1: a rally begins, 0: the ball is down
+			trail.clear()
+			quick = 0.0
+			if e[1] == 0:
+				_loose = link.see.push()
+				_acc = 0.0
+		"point":
+			snd.play("drum", 1.0, 0.8 if m.state == Match.DONE else (1.0 if m.state == Match.ROUND else 1.25))
+		"jump":
+			snd.play("jump", 0.35)
+		"land":
+			snd.play("land", 0.35)
+			figs[e[1]].landed()
+		"swing":
+			snd.play("swing", 0.8)
+		"miss":
+			snd.play("miss", 0.8)
+		"shot":
+			snd.play("shot", 0.8)
+		"hit", "":
+			if e[2] & Sim.N_CROSS and e[5] == 1:
+				served[g.server][g.mode] = true
+			_ball_events(e[2], e[3], e[1], e[4] != 0, e[6], e[5])
 
 
 func _figures(dt: float) -> void:
@@ -284,6 +399,17 @@ var _loose_time := 0.0
 ## after the point the ball rolls out and everybody comes down. Picture only
 func _loose_step() -> float:
 	_loose_time += Sim.DT
+	_loose_ball()
+	for i in 2:
+		if feet1[i].y > 0.0:
+			_fall[i] -= 40.0 * Sim.DT
+			feet1[i].y = maxf(0.0, feet1[i].y + _fall[i] * Sim.DT)
+			if feet1[i].y == 0.0:
+				figs[i].landed()
+	return _loose_time
+
+
+func _loose_ball() -> void:
 	_loose.y -= 17.0 * Sim.DT
 	ball1 += _loose * Sim.DT
 	if ball1.y < Sim.BALL_R:
@@ -296,13 +422,6 @@ func _loose_step() -> float:
 	if absf(ball1.x - Sim.NET) < Sim.BALL_R + Sim.NET_R and ball1.y < Sim.NET_TOP:
 		_loose.x = -_loose.x * 0.5
 		ball1.x = Sim.NET + (Sim.BALL_R + Sim.NET_R) * (1.0 if ball0.x > Sim.NET else -1.0)
-	for i in 2:
-		if feet1[i].y > 0.0:
-			_fall[i] -= 40.0 * Sim.DT
-			feet1[i].y = maxf(0.0, feet1[i].y + _fall[i] * Sim.DT)
-			if feet1[i].y == 0.0:
-				figs[i].landed()
-	return _loose_time
 
 
 func _mood() -> void:
@@ -366,7 +485,7 @@ func advice() -> String:
 
 
 func _stop_for(sec: float) -> void:
-	if turbo == 1.0:
+	if turbo == 1.0 and link == null:
 		freeze = maxf(freeze, sec * (0.5 if cfg.v.calm else 1.0))
 
 
@@ -376,14 +495,30 @@ func _shake(s: float) -> void:
 
 
 func _events(n: int) -> void:
+	_ball_events(n, g.last_kind, g.last_who, g.last_quick, ball1, g.crossings)
+	if n & Sim.N_SWING:
+		snd.play("swing", 0.8)
+	if n & Sim.N_MISS:
+		snd.play("miss", 0.8)
+	if n & Sim.N_SHOT:
+		snd.play("shot", 0.8)
+	if n & Sim.N_JUMP:
+		snd.play("jump", 0.35)
+	if n & Sim.N_LAND:
+		snd.play("land", 0.35)
+		for i in 2:
+			if feet1[i].y == 0.0 and feet0[i].y > 0.0:
+				figs[i].landed()
+
+
+## what happened to the ball: who and kind belong to a hit, b is the place
+func _ball_events(n: int, kind: int, i: int, hard: bool, b: Vector2, crossings: int) -> void:
 	if n & Sim.N_HIT:
-		var i := g.last_who
 		var c: Color = Look.side_colors(i).light
-		var b := ball1
 		var body := feet1[i] + Vector2(0, Sim.UPPER_Y)
-		match g.last_kind:
+		match kind:
 			Sim.HIT_JUMP:
-				if g.last_quick:
+				if hard:
 					snd.play("jump_hit")
 					_stop_for(0.055)
 					_shake(0.5)
@@ -391,7 +526,7 @@ func _events(n: int) -> void:
 					_sparks(b, Look.GOLD, 10)
 				else:
 					snd.play("body", 0.9)
-				_ring(b, Look.GOLD if g.last_quick else c, 1.0)
+				_ring(b, Look.GOLD if hard else c, 1.0)
 			Sim.HIT_SWEET:
 				snd.play("sweet")
 				_stop_for(0.095)
@@ -400,8 +535,8 @@ func _events(n: int) -> void:
 				_ring(b, Look.GOLD, 1.5)
 				_sparks(b, Look.GOLD, 16)
 			Sim.HIT_CUT, Sim.HIT_WEAK:
-				snd.play("cut", 0.9 if g.last_kind == Sim.HIT_CUT else 0.6, 1.0 if g.last_kind == Sim.HIT_CUT else 0.8)
-				_stop_for(0.045 if g.last_kind == Sim.HIT_CUT else 0.02)
+				snd.play("cut", 0.9 if kind == Sim.HIT_CUT else 0.6, 1.0 if kind == Sim.HIT_CUT else 0.8)
+				_stop_for(0.045 if kind == Sim.HIT_CUT else 0.02)
 				_ring(b, c, 1.0)
 				_sparks(b, c, 7)
 			Sim.HIT_TIP:
@@ -414,37 +549,25 @@ func _events(n: int) -> void:
 				_ring(b, c, 0.8)
 				_sparks(b, c, 6)
 			_:
-				snd.play("body", 0.8 if g.last_kind == Sim.HIT_AIR else 0.7)
+				snd.play("body", 0.8 if kind == Sim.HIT_AIR else 0.7)
 				_ring(b, c, 0.7)
-		if g.last_kind == Sim.HIT_BODY or g.last_kind == Sim.HIT_AIR or g.last_kind == Sim.HIT_JUMP:
+		if kind == Sim.HIT_BODY or kind == Sim.HIT_AIR or kind == Sim.HIT_JUMP:
 			figs[i].touched(b - body, b.y - feet1[i].y < 0.95)
-		_predict()
-	if n & Sim.N_SWING:
-		snd.play("swing", 0.8)
-	if n & Sim.N_MISS:
-		snd.play("miss", 0.8)
-	if n & Sim.N_SHOT:
-		snd.play("shot", 0.8)
+		if link == null:
+			_predict()
 	if n & Sim.N_NET:
 		snd.play("net", 0.9)
-		_ring(Vector2(Sim.NET, ball1.y), Look.ACCENT, 0.6)
+		_ring(Vector2(Sim.NET, b.y), Look.ACCENT, 0.6)
 	if n & Sim.N_WALL:
 		snd.play("wall", 0.5)
-		fx.append([2, Vector2(0.0 if ball1.x < Sim.NET else Sim.WIDTH, ball1.y), 0.0, 0.3, Look.ACCENT, 1.0, Vector2.ZERO])
-	if n & Sim.N_CROSS and g.mode != Sim.ARCHER and g.crossings > 0:
-		snd.play("over", 0.4, 1.0 + 0.04 * mini(g.crossings, 16))
-	if n & Sim.N_JUMP:
-		snd.play("jump", 0.35)
-	if n & Sim.N_LAND:
-		snd.play("land", 0.35)
-		for i in 2:
-			if feet1[i].y == 0.0 and feet0[i].y > 0.0:
-				figs[i].landed()
+		fx.append([2, Vector2(0.0 if b.x < Sim.NET else Sim.WIDTH, b.y), 0.0, 0.3, Look.ACCENT, 1.0, Vector2.ZERO])
+	if n & Sim.N_CROSS and g.mode != Sim.ARCHER and crossings > 0:
+		snd.play("over", 0.4, 1.0 + 0.04 * mini(crossings, 16))
 	if n & Sim.N_GROUND:
 		snd.play("ground")
 		_shake(1.0)
-		_ring(Vector2(ball1.x, 0.05), Look.heat_color(g.crossings), 2.0)
-		_sparks(Vector2(ball1.x, 0.1), Look.heat_color(g.crossings), 18)
+		_ring(Vector2(b.x, 0.05), Look.heat_color(crossings), 2.0)
+		_sparks(Vector2(b.x, 0.1), Look.heat_color(crossings), 18)
 
 
 func _ring(at: Vector2, c: Color, size: float) -> void:

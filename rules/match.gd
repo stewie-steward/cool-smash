@@ -85,6 +85,7 @@ var steps := 0
 var rallies := 0
 var longest := 0
 var hits: Array[int] = [0, 0]
+var record := true                       ## off in a match over the network: no replay of a point
 
 
 func _init(p: Setup, first_server: int) -> void:
@@ -95,6 +96,18 @@ func _init(p: Setup, first_server: int) -> void:
 		p.tune.heat = 0.0
 		p.tune.jump_hit = 1.0
 	_rally()
+
+
+## becomes a copy of another match. The copy keeps no record
+func take(o: RefCounted) -> void:
+	setup = o.setup; state = o.state; wait = o.wait; round_no = o.round_no; server = o.server
+	steps = o.steps; rallies = o.rallies; longest = o.longest
+	points.assign(o.points)
+	rounds.assign(o.rounds)
+	hits.assign(o.hits)
+	history = o.history.duplicate(true)
+	record = false
+	g.take(o.g)
 
 
 func art() -> int:
@@ -140,13 +153,15 @@ func _rally() -> void:
 
 func step(a: Sim.Order, b: Sim.Order) -> void:
 	if state == RALLY:
-		rec.add(0, a)
-		rec.add(1, b)
+		if record:
+			rec.add(0, a)
+			rec.add(1, b)
 		g.step(a, b)
 		steps += 1
 		if g.over != 0:
-			rec.steps = g.t
-			rec.end_hash = g.state_hash()
+			if record:
+				rec.steps = g.t
+				rec.end_hash = g.state_hash()
 			rallies += 1
 			longest = maxi(longest, g.t)
 			for w in g.log_who:

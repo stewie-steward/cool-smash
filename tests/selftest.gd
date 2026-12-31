@@ -1,6 +1,8 @@
 extends RefCounted
 ## Replays recorded rallies and compares the number of the final state. Runs in every build: --selftest, or ?selftest in the browser.
 const Sim := preload("res://rules/sim.gd")
+const VersusTest := preload("res://tests/versus.gd")
+const Feel := preload("res://tests/feel.gd")
 
 
 ## one tape: [rallies, equal, steps, milliseconds, first difference]
@@ -62,5 +64,7 @@ static func run() -> bool:
 		var r := tape(e[0], e[1])
 		print("SELFTEST %s: %d of %d rallies equal, %d steps, %.4f ms per step %s" % [e[0].get_file(), r[1], r[0], r[2], r[3] / maxf(1, r[2]), r[4]])
 		ok = ok and r[0] > 0 and r[0] == r[1]
+	ok = VersusTest.run() and ok
+	ok = Feel.check() and ok
 	print("SELFTEST ", "OK" if ok else "FAILED")
 	return ok

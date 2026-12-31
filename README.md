@@ -22,6 +22,16 @@ Alone against the computer both sets of keys work. Touch: the left thumb runs, b
 
 Esc or P: pause. K: sliders for speed and feel. R after a point: watch it again. The menu has a leaderboard and replay codes; `?demo` shows every picture of the game.
 
+## Multiplayer
+Two players against each other, each on their own phone, tablet or computer. It works when the game is opened from the play hub: host or join a room there, the host picks the art (Classic, Katana, Archer or Three Arts).
+
+- The same match as alone: a round to 9 with two ahead, two rounds win. Everybody has the side they play on; a small YOU stands behind your fighter until you move.
+- All the keys work on both sides, so A D W S and the arrows both move your fighter. Touch and gamepad as usual.
+- Your fighter answers at once, also on a slow line. The other fighter is shown a moment late, and a ball that is touched over there can jump a little.
+- After a hit only the ball stops for a moment, the fighters run on.
+- There is no pause, no slider page and no replay in a match, and it does not count for the leaderboard.
+- If somebody loses the connection the match waits. After 20 seconds the other player may end it and wins. Leaving (the cross at the top right, or Esc) gives the match to the other player.
+
 ## Build
 Open the folder with Godot 4.8 (standard edition). Rules are in `rules/`, everything you see is in `view/`, tests are in `tests/`.
 

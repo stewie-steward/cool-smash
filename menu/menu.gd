@@ -6,6 +6,7 @@ const Row := preload("row.gd")
 const Prefs := preload("prefs.gd")
 const Board := preload("board.gd")
 const TABS: Array[String] = ["GAME", "CONTROLS", "REPLAY", "GENERAL", "AUDIO", "VIDEO"]
+const HUB_PAGE := "https://github.com/stewie-steward/play-server"      # where HOST leads when the game does not run on a play hub
 signal prefs_changed
 
 var game := {}
@@ -40,6 +41,7 @@ var _replay_code := ""
 var _replay_say := ""
 var _replay_ok := false
 var _fps := Label.new()
+var _hub := 0                            # 0 = not known yet, 1 = the page comes from a play hub, 2 = it does not
 
 
 func _ready() -> void:
@@ -58,6 +60,10 @@ func _ready() -> void:
 	add_child(layer)
 	board.load_file()
 	visible = false
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__hub=0;fetch('../api/games',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{window.__hub=j?1:2}).catch(()=>{window.__hub=2})", true)
+	else:
+		_hub = 2
 
 
 func apply_prefs() -> void:
@@ -71,6 +77,12 @@ func apply_prefs() -> void:
 
 
 func _process(_dt: float) -> void:
+	if _hub == 0:
+		var h: Variant = JavaScriptBridge.eval("window.__hub", true)
+		if h != null and int(h) > 0:
+			_hub = int(h)
+			if page == "main" and bool(_ask("multiplayer", false)):
+				show_main(maxi(0, items.find(get_viewport().gui_get_focus_owner())))
 	if _fps.visible:
 		_fps.text = "%d FPS" % Engine.get_frames_per_second()
 
@@ -335,11 +347,69 @@ func show_main(focus := 0) -> void:
 	var go := bool(_ask("can_continue", false))
 	add(Row.BUTTON, "PLAY", func() -> void: show_play(), str(_ask("play_hint", "")), S.PLAY)
 	add(Row.BUTTON, "CONTINUE", func() -> void: game["continue"].call(), "Back to the match on hold" if go else "", S.INFO).dead = not go
+	if bool(_ask("multiplayer", false)):         # together: on a play hub both lead into its lobby, elsewhere HOST shows how to get a hub
+		var half := (_width - 10.0) * 0.5
+		add_at(Row.BUTTON, "JOIN", _to_hub.bind("#join"), 0, half, false, "Join friends with their code" if _hub == 1 else "Joining works on a play hub").dead = _hub != 1
+		add_at(Row.BUTTON, "HOST", _to_hub.bind("?host="), half + 10.0, half, true, "Open a room for friends" if _hub == 1 else "How to run a play hub for you and your friends")
 	add(Row.BUTTON, "LEADERBOARD", func() -> void: show_board(), "", S.OK)
-	add(Row.BUTTON, "SETTINGS", func() -> void: show_settings(show_main.bind(3), 0), "")
+	add(Row.BUTTON, "SETTINGS", func() -> void: show_settings(show_main.bind(items.size() - 1), 0), "")
 	if not OS.has_feature("web"):
 		add(Row.BUTTON, "QUIT", get_tree().quit, "", S.DANGER)
 	ready_page(focus)
+
+
+func _to_hub(how: String) -> void:
+	if _hub == 1:
+		var id := "location.pathname.split('/').filter(x=>x&&!/\\.html?$/.test(x)).pop()"
+		JavaScriptBridge.eval("location.href='../%s'%s" % [how, "+encodeURIComponent(" + id + ")" if how == "?host=" else ""], true)
+	elif OS.has_feature("web"):
+		JavaScriptBridge.eval("(function(u){var w=window.open(u,'_blank');if(!w)location.href=u})('%s')" % HUB_PAGE, true)
+	else:
+		OS.shell_open(HUB_PAGE)
+
+
+# ---------------------------------------------------------------- a match from the play hub
+
+func _match_page(name_: String, title: String, back: Callable) -> void:
+	var w := 1100.0 if big() else 800.0
+	open(name_, title, back, {"area": Rect2(960 - w * 0.5, 330, w, 720), "width": w, "title_at": Vector2(960, 230), "tip_at": Vector2(960, 285), "tip_align": 1, "dim": true})
+
+
+## before the match runs ("WAITING FOR BEN"), while the connection is gone, or when joining failed
+func show_wait(title: String, text: String, cancel: Callable) -> void:
+	_match_page("wait", title, Callable())
+	if text != "":
+		label(text)
+	ready_page(items.find(add(Row.BUTTON, "BACK TO HUB", cancel)))
+
+
+## the pause key in a match: nothing stops, it only asks
+func show_leave(text: String, yes: Callable) -> void:
+	_match_page("leave", "LEAVE THE MATCH?", close)
+	if text != "":
+		label(text)
+	var stay := add(Row.BUTTON, "KEEP PLAYING", close, "", S.PLAY)
+	add(Row.BUTTON, "SETTINGS", func() -> void: show_settings(show_leave.bind(text, yes), 5))
+	add(Row.BUTTON, "LEAVE", yes, "", S.DANGER)
+	ready_page(items.find(stay))
+
+
+## the end of a match; rows: [[left, right], ...]
+func show_result(title: String, rows: Array, back: Callable) -> void:
+	_match_page("result", title, Callable())
+	var half := _width * 0.5
+	for r: Array in rows:
+		var fs := (34.0 if big() else 24.0) * prefs.text_scale()
+		for n in 2:
+			var i := _make(Row.LABEL, str(r[n]) if n < r.size() else "", Callable(), "", S.TEXT if n == 0 else S.ACCENT)
+			i.focus_mode = Control.FOCUS_NONE
+			i.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			i.position = Vector2(_x0 + half * n, _y)
+			i.size = Vector2(half, fs * 1.5)
+			_inner.add_child(i)
+		_y += fs * 1.5 + 2.0
+	_y += 10.0
+	ready_page(items.find(add(Row.BUTTON, "BACK TO HUB", back, "", S.PLAY)))
 
 
 ## the game's own choices; it adds them and returns {start: Callable, focus_start: bool}
@@ -498,7 +568,11 @@ func _audio_tab() -> void:
 
 func _video_tab() -> void:
 	var themes: Array = _ask("themes", ["FUTURE SAMURAI"])
-	choice("THEME", themes, 0, Callable()).dead = themes.size() < 2
+	var t := items.size()
+	choice("THEME", themes, int(_ask("theme", 0)), func() -> void:
+		if game.has("set_theme"):
+			game["set_theme"].call(items[t].index),
+		"Changes what is shown, never the rules." if themes.size() > 1 else "").dead = themes.size() < 2
 	if not OS.has_feature("web"):
 		_pref_choice("FULL SCREEN", "full", "")
 	_pref_choice("CALM MODE", "calm", "The picture does not shake, fewer sparks, shorter stops.")

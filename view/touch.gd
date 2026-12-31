@@ -147,6 +147,7 @@ func _draw() -> void:
 	var arts: bool = stage.g.mode != Sim.CLASSIC
 	var c := Look.ACCENT
 	var base := Color(Look.BG2, 0.35)
+	var big: bool = stage.phone()
 	# stick
 	var o := _stick_o if _stick_i != NONE else REST_STICK
 	var k := o + (_stick_p - _stick_o).limit_length(R_STICK) if _stick_i != NONE else REST_STICK
@@ -155,14 +156,14 @@ func _draw() -> void:
 	draw_circle(k, 58.0, Color(c, 0.55 if _stick_i != NONE else 0.22), true, -1.0, true)
 	draw_arc(k, 58.0, 0.0, TAU, 40, Color(Look.TEXT, 0.5), 3.0, true)
 	if _stick_i == NONE:
-		Look.text(self, REST_STICK + Vector2(0, -R_STICK - 14), "RUN", 26, Color(Look.TEXT, 0.6), 1, false)
+		Look.text(self, REST_STICK + Vector2(0, -R_STICK - 14), "RUN", 30 if big else 26, Color(Look.TEXT, 0.6), 1, false)
 	# jump
 	var jc := Look.OK
 	draw_circle(JUMP_AT, JUMP_R, Color(base, 0.45 if jump else 0.35), true, -1.0, true)
 	draw_arc(JUMP_AT, JUMP_R, 0.0, TAU, 56, Color(jc, 0.85 if jump else 0.5), 4.0, true)
 	var u := JUMP_AT + Vector2(0, 8)
 	draw_polyline(PackedVector2Array([u + Vector2(-30, 16), u + Vector2(0, -18), u + Vector2(30, 16)]), Color(jc, 0.8), 8.0, true)
-	Look.text(self, JUMP_AT + Vector2(0, JUMP_R + 34), "JUMP", 24, Color(Look.TEXT, 0.6), 1, false)
+	Look.text(self, JUMP_AT + Vector2(0, JUMP_R + 34), "JUMP", 30 if big else 24, Color(Look.TEXT, 0.6), 1, false)
 	# action
 	if arts:
 		var ac := Look.GOLD
@@ -177,9 +178,13 @@ func _draw() -> void:
 		else:
 			Look.text(self, at + Vector2(0, 10), name_, 34, Color(ac, 0.9 if act else 0.65), 1, false)
 		if _act_i == NONE and stage.g.mode == Sim.ARCHER:
-			Look.text(self, at + Vector2(0, ACT_R + 34), "HOLD, DRAG TO AIM", 22, Color(Look.TEXT, 0.6), 1, false)
+			Look.text(self, at + Vector2(0, ACT_R + 34), "HOLD, DRAG TO AIM", 30 if big else 22, Color(Look.TEXT, 0.6), 1, false)
 	# pause
 	draw_circle(PAUSE_AT, PAUSE_R, Color(Look.BG2, 0.5), true, -1.0, true)
 	draw_arc(PAUSE_AT, PAUSE_R, 0.0, TAU, 40, Color(Look.TEXT, 0.55), 3.0, true)
+	if stage.link != null:                       # nothing pauses over the network: a cross to leave
+		draw_line(PAUSE_AT + Vector2(-14, -14), PAUSE_AT + Vector2(14, 14), Color(Look.TEXT, 0.8), 7.0, true)
+		draw_line(PAUSE_AT + Vector2(-14, 14), PAUSE_AT + Vector2(14, -14), Color(Look.TEXT, 0.8), 7.0, true)
+		return
 	draw_rect(Rect2(PAUSE_AT + Vector2(-13, -16), Vector2(9, 32)), Color(Look.TEXT, 0.8))
 	draw_rect(Rect2(PAUSE_AT + Vector2(4, -16), Vector2(9, 32)), Color(Look.TEXT, 0.8))

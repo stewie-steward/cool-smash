@@ -14,6 +14,7 @@ const Settings := preload("res://view/settings.gd")
 const Sounds := preload("res://view/sounds.gd")
 const Code := preload("res://view/code.gd")
 const Touch := preload("res://view/touch.gd")
+const Online := preload("res://view/online.gd")
 const SKILLS: Array[String] = ["easy", "normal", "hard"]
 const LEVELS: Array[String] = ["STUDENT", "WARRIOR", "MASTER"]
 const GAMES: Array[String] = ["THREE ARTS", "CLASSIC", "KATANA", "ARCHER"]
@@ -34,6 +35,8 @@ var items: Array[Row]:
 	get:
 		return menu.items
 var demo := ""                            ## "1": the asset sheet, "scene": one frozen moment
+var match_id := ""                       ## the play hub opened the game for this match
+var robot := 0.0                         ## tests: the match plays itself for so many seconds
 var held := false                        ## a match waits behind the main menu
 var _lock := 0.0
 var _first := 0                          ## who serves first, changes with every match
@@ -84,6 +87,14 @@ func _ready() -> void:
 		_demo_scene()
 	elif demo != "":
 		show_sheet(Callable())
+	elif match_id != "":
+		var o := Online.new()
+		o.app = self
+		o.stage = stage
+		o.robot = robot
+		add_child(o)
+		touch.enabled = touch.enabled or (_web and DisplayServer.is_touchscreen_available())      # nobody has touched the screen yet
+		o.join(match_id)
 	else:
 		show_main()
 
@@ -105,6 +116,7 @@ func _entries() -> Dictionary:
 		"in_match": func() -> bool: return stage.on,
 		"can_continue": func() -> bool: return held,
 		"continue": _continue,
+		"multiplayer": true,
 		"play_hint": "Two at one computer, or one against the computer",
 		"play": _play_rows,
 		"pause": _pause_rows,
@@ -239,6 +251,9 @@ func start_match() -> void:
 func pause() -> void:
 	if not stage.on or page != "" or _sheet != null:
 		return
+	if stage.link != null:
+		stage.link.ask_leave()
+		return
 	stage.paused = true
 	menu.show_pause()
 
@@ -272,6 +287,8 @@ func _copy_code() -> void:
 
 
 func _check_code(text: String) -> Dictionary:
+	if stage.link != null:
+		return {"err": "NOT DURING A MATCH"}
 	var r := Code.read(text)
 	if r == null:
 		if text == "":
@@ -306,6 +323,9 @@ func toggle_times() -> void:
 
 
 func _game_rows(_menu: Menu) -> void:
+	if stage.link != null:                   # the same for both
+		menu.label("Speed and aim help are the same for everybody in a match over the network.")
+		return
 	for a: Array in [["speed", "GAME SPEED", "100% is normal. Lower is easier: ball and fighters slow down together."], ["aim_help", "AIM HELP", "Archer: how much the game corrects your aim. 0% is none, 100% is normal."]]:
 		var n := items.size()
 		var s: Array = Settings.SLIDERS.filter(func(x: Array) -> bool: return x[0] == a[0])[0]
@@ -315,6 +335,8 @@ func _game_rows(_menu: Menu) -> void:
 
 
 func _general_rows(_menu: Menu) -> void:
+	if stage.link != null:
+		return
 	var back := func() -> void: menu.show_settings(menu.show_pause if stage.on and not held else show_main)
 	menu.add(Row.BUTTON, "TIMES AND TRUE SIZES", func() -> void:
 		toggle_times()
@@ -379,6 +401,8 @@ func show_tuning(back := Callable()) -> void:
 
 func _tuned() -> void:
 	cfg.save()
+	if stage.link != null:
+		return
 	stage.dev.help = cfg.v.aim_help
 	if stage.m != null and not stage.m.setup.pure:
 		stage.m.setup.tune.jump_hit = cfg.v.jump_hit
@@ -500,8 +524,13 @@ func _demo_scene() -> void:
 # ---------------------------------------------------------------- keys
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and stage.on and stage.humans > 0 and not stage.robot.is_valid():
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and stage.on and stage.link == null and stage.humans > 0 and not stage.robot.is_valid():
 		pause()
+
+
+## keys do nothing on the page that has just opened
+func lock(sec: float) -> void:
+	_lock = sec
 
 
 func _process(dt: float) -> void:
@@ -517,7 +546,7 @@ func _input(e: InputEvent) -> void:
 		stage.dev.mouse = Vector2((e.position.x - Look.LEFT) / Look.M, (Look.FLOOR - e.position.y) / Look.M)
 	if not e.is_pressed() or e.is_echo():
 		return
-	if _lock > 0.0 and page == "end":        # nobody skips the end screen with the last cut
+	if _lock > 0.0 and page in ["end", "result", "claim"]:        # nobody skips the end screen with the last cut
 		get_viewport().set_input_as_handled()
 		return
 	var key: int = e.keycode if e is InputEventKey else 0
@@ -529,7 +558,7 @@ func _input(e: InputEvent) -> void:
 			return
 	if key == KEY_F3 or key == KEY_L:
 		toggle_times()
-	elif key == KEY_F1 or key == KEY_K:
+	elif (key == KEY_F1 or key == KEY_K) and stage.link == null:
 		if page == "tuning":
 			menu.back()
 		elif page == "" or page == "pause" or (page == "main" and not held):
@@ -538,7 +567,7 @@ func _input(e: InputEvent) -> void:
 		pause()
 	elif page != "" and (e.is_action_pressed("ui_cancel") or (pad == JOY_BUTTON_START and page == "pause")):
 		menu.back()
-	elif page == "" and stage.on and stage.m.state == Match.POINT and (key == KEY_R or pad == JOY_BUTTON_Y):
+	elif page == "" and stage.on and stage.link == null and stage.m.state == Match.POINT and (key == KEY_R or pad == JOY_BUTTON_Y):
 		replay()
 	else:
 		return

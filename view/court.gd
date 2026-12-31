@@ -148,10 +148,11 @@ func _ball(g: Sim) -> void:
 			col = Look.DANGER if fmod(stage.clock, 0.3) < 0.15 else Look.TEXT
 		pen.draw_arc(p, r + 16, -PI / 2, -PI / 2 + TAU * k, 48, col, 5.0, true)
 		pen.flush(self)
-		Look.text(self, p + Vector2(0, -r - 34), "SERVE", 28, col, 1)
+		var fs := 32 if stage.phone() else 28
+		Look.text(self, p + Vector2(0, -r - 34), "SERVE", fs, col, 1)
 		if stage.replay == null and not stage.is_bot(g.server) and not stage.served[g.server][g.mode]:
 			var up := -r - 74 if p.y - r - 74 > 360 else r + 60      # not behind the card of the round
-			Look.text(self, p + Vector2(0, up), stage.dev.serve_tip(g.server, g.mode), 28, Look.TEXT, 1)
+			Look.text(self, p + Vector2(0, up), stage.dev.serve_tip(g.server, g.mode), fs, Look.TEXT, 1)
 
 
 func _above() -> void:

@@ -110,7 +110,7 @@ func _click(at: Vector2) -> void:
 func _menus() -> void:
 	_check("the first opponent is the student", Settings.DEFAULT.skill == 0 and Settings.DEFAULT.players == 0)
 	_check("no tuning in the main menu", _line("TUNING") < 0)
-	_check("main menu: play, continue, leaderboard, settings, quit", app.items.map(func(i: Variant) -> String: return i.text) == ["PLAY", "CONTINUE", "LEADERBOARD", "SETTINGS"] + ([] if OS.has_feature("web") else ["QUIT"]) and app.items[1].dead)
+	_check("main menu: play, continue, join, host, leaderboard, settings, quit", app.items.map(func(i: Variant) -> String: return i.text) == ["PLAY", "CONTINUE", "JOIN", "HOST", "LEADERBOARD", "SETTINGS"] + ([] if OS.has_feature("web") else ["QUIT"]) and app.items[1].dead)
 	await _pick(_line("SETTINGS"))
 	await _press(KEY_ENTER)
 	_check("six tabs in order", app.items.slice(0, 6).map(func(i: Variant) -> String: return i.text) == ["GAME", "CONTROLS", "REPLAY", "GENERAL", "AUDIO", "VIDEO"])

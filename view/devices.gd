@@ -6,6 +6,8 @@ const Look := preload("res://view/look.gd")
 const EARLY := 10                        ## a cut pressed up to 10 steps too early still counts
 
 var humans := 1
+var seat := 0                            ## which side the only player at this screen has
+var raw := false                         ## over the network: the rules remember a cut that was pressed too early
 var help := 1.0                          ## aim help: 1 = 22 degrees with keys, 8 with stick and mouse
 var right_ctrl := false
 var web := OS.has_feature("web")
@@ -41,7 +43,7 @@ func pad_of(slot: int) -> int:
 	if pads.is_empty():
 		return -1
 	if humans == 1:
-		return pads[0] if slot == 0 else -1
+		return pads[0] if slot == seat else -1
 	if pads.size() == 1:
 		return pads[0] if slot == 1 else -1
 	return pads[slot]
@@ -72,7 +74,7 @@ func order(slot: int, g: Sim) -> Sim.Order:
 		up = up or Input.is_joy_button_pressed(pad, JOY_BUTTON_A)
 		down = down or l.y < -0.5 or Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN)
 		act = act or Input.is_joy_button_pressed(pad, JOY_BUTTON_X) or Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > 0.4
-	var tc: bool = touch != null and touch.live() and slot == 0
+	var tc: bool = touch != null and touch.live() and slot == seat
 	var tup := false
 	var touch_aim := false
 	if tc:                                   # the screen: same orders as a gamepad, jump has its own button
@@ -86,7 +88,7 @@ func order(slot: int, g: Sim) -> Sim.Order:
 			stick = touch.act_vec
 			touch_aim = true
 	# a finger also moves the mouse in the engine: it must not cut or aim
-	var by_mouse: bool = humans == 1 and slot == 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (touch != null and touch.enabled)
+	var by_mouse: bool = humans == 1 and slot == seat and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (touch != null and touch.enabled)
 	if tc:
 		mouse_aims = false
 	act = act or by_mouse
@@ -98,6 +100,8 @@ func order(slot: int, g: Sim) -> Sim.Order:
 		_aim(slot, g, o, keys, stick, by_mouse, touch_aim)
 		if q.draw > 0 and up:                # up means "aim up" while drawing, not "jump" right after the shot
 			_block_up[slot] = true
+	elif g.mode == Sim.KATANA and raw:
+		o.act = act
 	elif g.mode == Sim.KATANA:
 		if act and not _was[slot]:
 			_pend[slot] = EARLY
@@ -162,13 +166,14 @@ func _aim(slot: int, g: Sim, o: Sim.Order, keys: Vector2, stick: Vector2, by_mou
 
 ## how to reach the waiting ball, shown until the first serve in this art has worked
 func serve_tip(slot: int, art: int) -> String:
-	if touch != null and touch.enabled and slot == 0:
+	if touch != null and touch.enabled and slot == seat:
 		if art == Sim.ARCHER:
 			return "STEP BACK, HOLD THE BOW, LET GO WHEN FULL"
 		return "STEP BACK, JUMP, THEN CUT" if art == Sim.KATANA else "STEP BACK, THEN JUMP INTO THE BALL"
 	var pad := pad_of(slot) >= 0
-	var jump := "A" if pad else ("W" if slot == 0 else "UP")
-	var act := "X" if pad else ("SPACE" if slot == 0 else "ENTER")
+	var first := slot == 0 or humans == 1
+	var jump := "A" if pad else ("W" if first else "UP")
+	var act := "X" if pad else ("SPACE" if first else "ENTER")
 	if art == Sim.ARCHER:
 		return "STEP BACK, HOLD %s, LET GO WHEN FULL" % act
 	return "STEP BACK, JUMP WITH %s, THEN CUT WITH %s" % [jump, act] if art == Sim.KATANA else "STEP BACK, THEN JUMP INTO THE BALL WITH %s" % jump
@@ -176,7 +181,7 @@ func serve_tip(slot: int, art: int) -> String:
 
 ## what to show on the screen: pairs of key and meaning
 func names(slot: int, art: int) -> Array:
-	if touch != null and touch.enabled and slot == 0:
+	if touch != null and touch.enabled and slot == seat:
 		var t := [["LEFT THUMB", "run"], ["JUMP", "jump, hold = higher"]]
 		if art == Sim.KATANA:
 			t.append(["CUT", "rising cut"])
@@ -190,11 +195,12 @@ func names(slot: int, art: int) -> Array:
 			t.append(["YOUR BODY", "hits the ball: the spot you touch sets its direction"])
 		return t
 	var pad := pad_of(slot) >= 0
-	var move := "A  D" if slot == 0 else "LEFT  RIGHT"
-	var jump := "W" if slot == 0 else "UP"
-	var low := "S" if slot == 0 else "DOWN"
-	var act := "SPACE" if slot == 0 else "ENTER"
-	var net := "D" if slot == 0 else "LEFT"
+	var first := slot == 0 or humans == 1    # alone, the left set of keys is named on either side
+	var move := "A  D" if first else "LEFT  RIGHT"
+	var jump := "W" if first else "UP"
+	var low := "S" if first else "DOWN"
+	var act := "SPACE" if first else "ENTER"
+	var net := "D" if slot == 0 else ("A" if first else "LEFT")
 	if pad:
 		move = "STICK"
 		jump = "A"
