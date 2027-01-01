@@ -170,7 +170,10 @@ func _changed() -> void:
 			if page == "wait":
 				app.menu.close()
 		"lost":
-			_wait_page("CONNECTION LOST", "Connecting again. The match waits for you.")
+			if net.updating:
+				_wait_page("SERVER IS UPDATING", "The match continues in a moment.")
+			else:
+				_wait_page("CONNECTION LOST", "Connecting again. The match waits for you.")
 		"failed":
 			_wait_page("NO MATCH", net.message)
 		"ended":

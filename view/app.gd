@@ -108,6 +108,25 @@ func _prefs() -> void:
 
 # ---------------------------------------------------------------- what this game puts into the menu
 
+## what the play server keeps: which computer levels are beaten, over all devices
+func _cloud_slots() -> Dictionary:
+	return {"wins": {
+		"read": func() -> PackedByteArray: return str(cfg.v.wins).to_utf8_buffer() if cfg.v.wins != 0 else PackedByteArray(),
+		"write": func(b: PackedByteArray) -> void:
+			cfg.v.wins = int(b.get_string_from_utf8())
+			cfg.save(),
+		"merge": func(a: PackedByteArray, b: PackedByteArray) -> PackedByteArray:
+			var both := int(a.get_string_from_utf8()) | int(b.get_string_from_utf8())
+			return str(both).to_utf8_buffer() if both != 0 else PackedByteArray()}}
+
+
+## a match with changed rules does not go on the shared leaderboard
+func _cloud_score(e: Dictionary) -> Dictionary:
+	if e.get("tuned", false):
+		return {}
+	return {"filters": {"game": str(e.get("game", "")), "difficulty": str(e.get("diff", "")), "speed": str(roundi(float(e.get("speed", 1.0)) * 100.0))}}
+
+
 func _entries() -> Dictionary:
 	return {
 		"title": Array(Look.TITLE.to_upper().split(" ")),
@@ -133,6 +152,8 @@ func _entries() -> Dictionary:
 		"audio": true,
 		"music": false,
 		"wipe": _wipe,
+		"cloud": {"id": "cool-smash", "slots": _cloud_slots, "busy": func() -> bool: return stage.on,
+			"score": _cloud_score, "filters": [["game", "GAME"], ["difficulty", "COMPUTER"], ["speed", "SPEED"]]},
 		"empty_board": "NO ENTRY YET. FINISH A MATCH AGAINST THE COMPUTER.",
 	}
 
@@ -456,6 +477,7 @@ func _write_score(game: int, level: int) -> void:
 	var base := maxi(0, mine * 10 - theirs * 5 + (300 if won else 0))
 	menu.board.add({"name": Menu.Board.player_name(), "score": roundi(base * [1, 2, 4][level] * float(cfg.v.speed)), "t": roundi(m.steps / 120.0),
 		"diff": LEVELS[level].to_lower(), "won": won, "game": GAMES[game], "speed": cfg.v.speed, "aim_help": cfg.v.aim_help,
+		"tuned": ["jump_hit", "heat", "aim_help"].any(func(k: String) -> bool: return not is_equal_approx(cfg.v[k], Settings.DEFAULT[k])),
 		"code": Code.write(stage.last) if stage.last != null else "", "v": Look.VERSION})
 
 
